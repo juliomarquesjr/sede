@@ -1,223 +1,322 @@
 #!/usr/bin/env node
-// Gera o mapa da Sede: `dist/sede-tiles.png` (ladrilhos 32×32 desenhados aqui) e `dist/sede.tmj` (formato Tiled).
-// Sem dependências: o PNG sai de um codificador mínimo com zlib, que já vem no Node.
+// O MAPA DA SEDE — o escritório virtual de uma comunidade da Império Médico (planta de 28/11/2026).
 //
-// A planta é a mesma da proposta aprovada (artefato "Chegada à Sede", 28/11/2026): uma sala por canal
-// (#plantão, #casos-clínicos, #mentoria; a recepção é o #geral), corredor, café, auditório e jardim.
-// Cada sala de canal tem uma ENTRADA com o nome do canal, para a Comunidade levar a pessoa direto
-// até ela: `/~/sede.wam#plantao`.
+// Pedido do Julio: escritório para umas 100 pessoas, separado por DEPARTAMENTOS (Diretoria,
+// Tecnologia, Financeiro, CS, Comercial, Marketing), com área de mesas, café, jogos, 4 salas de
+// reunião privadas e algo divertido, com bastante detalhe: mesas, cadeiras, plantas, estantes.
+// A Sede é da COMUNIDADE: a entrada é a recepção, e não uma sala por canal.
+//
+// Este script gera TUDO a partir do mesmo desenho, para o que se aprova ser o que sobe:
+//   dist/sede.tmj, dist/sede-tiles.png     o mapa (formato Tiled) e os ladrilhos, para o WorkAdventure
+//   dist/wokas/*.png, dist/wokas.json      os personagens próprios
+//   dist/previa-mapa.png                   o mapa inteiro montado, com gente sentada (para o artefato)
+//   dist/previa-personagens.png            a galeria de personagens
+//   dist/planta.json                       nomes e retângulos das áreas (para as legendas)
 //
 // Uso:  node contrib/sede/mapa/gerar.mjs
 
-import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+// os personagens também vão para a ponte (versionados): é ela que os serve à Sede
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Tela, png } from "./desenho.mjs";
+import { T, PISOS, PAREDES, DEPTO, catalogo, letreiro } from "./pecas.mjs";
+import { PERSONAGENS, folhaDoPersonagem } from "./personagens.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const DIST = join(AQUI, "dist");
-const T = 32; // tamanho do ladrilho exigido pelo WorkAdventure
-const COLUNAS = 8;
+const WOKAS_DA_PONTE = join(AQUI, "..", "ponte", "marca", "wokas");
+const W = 62, H = 46;
 
-/* ---------- desenho em memória ---------- */
-const hex = (h, a = 255) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), a];
-class Tela {
-    constructor(w, h) { this.w = w; this.h = h; this.px = new Uint8Array(w * h * 4); }
-    ponto(x, y, cor) {
-        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
-        if (this.recorte && (x < this.recorte[0] || y < this.recorte[1] || x >= this.recorte[0] + T || y >= this.recorte[1] + T)) return;
-        const i = (y * this.w + x) * 4, a = cor[3] / 255;
-        if (a >= 1) { this.px.set(cor, i); return; }
-        for (let k = 0; k < 3; k++) this.px[i + k] = Math.round(cor[k] * a + this.px[i + k] * (1 - a));
-        this.px[i + 3] = Math.min(255, this.px[i + 3] + cor[3]);
-    }
-    ret(x, y, w, h, cor) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.ponto(i, j, cor); }
-    disco(cx, cy, r, cor) {
-        for (let j = Math.floor(cy - r); j <= Math.ceil(cy + r); j++)
-            for (let i = Math.floor(cx - r); i <= Math.ceil(cx + r); i++)
-                if ((i + .5 - cx) ** 2 + (j + .5 - cy) ** 2 <= r * r) this.ponto(i, j, cor);
-    }
-}
-
-/* ---------- PNG mínimo ---------- */
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-const crc32 = buf => { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-function pedaco(tipo, dados) {
-    const len = Buffer.alloc(4); len.writeUInt32BE(dados.length);
-    const corpo = Buffer.concat([Buffer.from(tipo, "ascii"), dados]);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(corpo));
-    return Buffer.concat([len, corpo, crc]);
-}
-function png(tela) {
-    const ihdr = Buffer.alloc(13);
-    ihdr.writeUInt32BE(tela.w, 0); ihdr.writeUInt32BE(tela.h, 4);
-    ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0; // 8 bits, RGBA
-    const linhas = Buffer.alloc((tela.w * 4 + 1) * tela.h);
-    for (let y = 0; y < tela.h; y++) {
-        linhas[y * (tela.w * 4 + 1)] = 0;
-        Buffer.from(tela.px.buffer, y * tela.w * 4, tela.w * 4).copy(linhas, y * (tela.w * 4 + 1) + 1);
-    }
-    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pedaco("IHDR", ihdr), pedaco("IDAT", deflateSync(linhas)), pedaco("IEND", Buffer.alloc(0))]);
-}
-
-/* ---------- ladrilhos ---------- */
-const LADRILHOS = []; // { nome, desenho(tela, ox, oy), props }
-const ID = {};
-function ladrilho(nome, desenho, props = {}) { ID[nome] = LADRILHOS.length; LADRILHOS.push({ nome, desenho, props }); }
-const colide = { collides: true };
-
-// entradas: ladrilhos transparentes que só marcam onde a pessoa aparece
-ladrilho("entrada", () => {});
-const ENTRADAS = ["plantao", "casos", "mentoria", "geral", "auditorio"];
-for (const e of ENTRADAS) ladrilho("entrada-" + e, () => {}, { start: e });
-
-const PISOS = {
-    corredor: ["#DCCDAE", "#D5C5A4"], recepcao: ["#E8DDC4", "#E1D4B7"], cafe: ["#C69C6D", "#BB915F"],
-    plantao: ["#CFE0D6", "#C6D9CD"], casos: ["#D6DCEB", "#CDD4E5"], mentoria: ["#EAD9C2", "#E2CFB5"],
-    auditorio: ["#8E3B2F", "#86362B"], jardim: ["#9DBF7A", "#95B871"]
+/* ==================== A PLANTA ==================== */
+// Cada área é um retângulo de CHÃO (inclusive). Tudo o que não é chão nem porta é parede.
+const AREAS = {
+    diretoria: { x0: 1, y0: 2, x1: 15, y1: 12, nome: "Diretoria", piso: "carpete-diretoria", depto: "diretoria" },
+    hipocrates: { x0: 17, y0: 2, x1: 23, y1: 12, nome: "Sala Hipócrates", piso: "reuniao", reuniao: true },
+    galeno: { x0: 25, y0: 2, x1: 31, y1: 12, nome: "Sala Galeno", piso: "reuniao", reuniao: true },
+    vesalius: { x0: 33, y0: 2, x1: 39, y1: 12, nome: "Sala Vesalius", piso: "reuniao", reuniao: true },
+    oswaldo: { x0: 41, y0: 2, x1: 47, y1: 12, nome: "Sala Oswaldo Cruz", piso: "reuniao", reuniao: true },
+    marketing: { x0: 49, y0: 2, x1: 60, y1: 12, nome: "Marketing", piso: "carpete-marketing", depto: "marketing" },
+    corredorNorte: { x0: 1, y0: 14, x1: 60, y1: 15, nome: "Corredor", piso: "pedra", corredor: true },
+    tecnologia: { x0: 1, y0: 17, x1: 17, y1: 29, nome: "Tecnologia", piso: "carpete-tecnologia", depto: "tecnologia" },
+    passagemOeste: { x0: 19, y0: 16, x1: 20, y1: 30, nome: "Passagem", piso: "pedra", corredor: true },
+    cafe: { x0: 22, y0: 17, x1: 30, y1: 29, nome: "Café", piso: "cafe" },
+    jogos: { x0: 32, y0: 17, x1: 40, y1: 29, nome: "Jogos", piso: "jogos" },
+    passagemLeste: { x0: 42, y0: 16, x1: 43, y1: 30, nome: "Passagem", piso: "pedra", corredor: true },
+    comercial: { x0: 45, y0: 17, x1: 60, y1: 29, nome: "Comercial", piso: "carpete-comercial", depto: "comercial" },
+    corredorSul: { x0: 1, y0: 31, x1: 60, y1: 32, nome: "Corredor", piso: "pedra", corredor: true },
+    financeiro: { x0: 1, y0: 34, x1: 13, y1: 44, nome: "Financeiro", piso: "carpete-financeiro", depto: "financeiro" },
+    cs: { x0: 15, y0: 34, x1: 31, y1: 44, nome: "CS · Sucesso do Cliente", piso: "carpete-cs", depto: "cs" },
+    recepcao: { x0: 33, y0: 34, x1: 44, y1: 44, nome: "Recepção", piso: "marmore" },
+    jardim: { x0: 46, y0: 34, x1: 60, y1: 44, nome: "Jardim", piso: "grama" }
 };
-for (const [sala, [a, b]] of Object.entries(PISOS)) {
-    for (const [i, cor] of [[0, a], [1, b]]) {
-        ladrilho(`piso-${sala}-${i}`, (t, x, y) => {
-            t.ret(x, y, T, T, hex(cor));
-            if (sala === "cafe") t.ret(x, y + 15, T, 2, hex("#50321A", 46));
-            if (sala === "jardim" && i === 1) { t.ret(x + 8, y + 12, 4, 4, hex("#7FA65C")); t.ret(x + 20, y + 22, 4, 4, hex("#7FA65C")); }
-            if (sala === "auditorio") t.ret(x, y, T, 1, hex("#000000", 20));
-        });
+// Portas: aberturas nas paredes (viram chão de pedra).
+const PORTAS = [
+    [7, 13], [8, 13], [20, 13], [28, 13], [36, 13], [44, 13], [54, 13], [55, 13],                // norte → corredor
+    [9, 16], [10, 16], [29, 16], [30, 16], [36, 16], [37, 16], [51, 16], [52, 16],               // corredor → meio
+    [18, 22], [18, 23], [21, 22], [21, 23], [41, 22], [41, 23], [44, 22], [44, 23],              // laterais → passagens
+    [9, 30], [10, 30], [25, 30], [26, 30], [27, 30], [36, 30], [37, 30], [51, 30], [52, 30],     // meio → corredor sul
+    [6, 33], [7, 33], [24, 33], [25, 33], [37, 33], [38, 33], [39, 33], [40, 33],                 // corredor sul → baixo
+    [50, 33], [51, 33], [52, 33], [53, 33], [54, 33], [55, 33]
+];
+const ENTRADA = [[38, 45], [39, 45]]; // portas de vidro da rua (na parede de baixo)
+
+const chao = [...Array(H)].map(() => Array(W).fill(null));
+for (const [k, a] of Object.entries(AREAS)) for (let y = a.y0; y <= a.y1; y++) for (let x = a.x0; x <= a.x1; x++) chao[y][x] = k;
+const porta = new Set(PORTAS.map(([x, y]) => `${x},${y}`));
+const anda = (x, y) => x >= 0 && y >= 0 && x < W && y < H && (chao[y][x] !== null || porta.has(`${x},${y}`));
+const areaEm = (x, y) => chao[y]?.[x] ?? null;
+
+/* ==================== MÓVEIS ==================== */
+const PECA = Object.fromEntries(catalogo().map(p => [p.nome, p]));
+const colocados = []; // { peca, x, y }
+const ocupado = new Map();
+const camadaDoLadrilho = (p, m) => m === "a" ? "acima" : p.camada === "parede" ? "parede" : p.camada === "tapete" ? "tapete" : "moveis";
+function por(nome, x, y) {
+    const p = typeof nome === "object" ? nome : PECA[nome];
+    if (!p) throw new Error(`peça desconhecida: ${nome}`);
+    for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) {
+        const cx = x + i, cy = y + j, c = camadaDoLadrilho(p, p.mascara[j * p.w + i]);
+        const chave = `${c}:${cx},${cy}`;
+        if (ocupado.has(chave)) throw new Error(`${p.nome} em (${x},${y}) bate em ${ocupado.get(chave)} no ladrilho (${cx},${cy})`);
+        // o que bloqueia não pode cair em porta nem fora do chão (a não ser enfeite de parede)
+        if (c === "moveis" && p.mascara[j * p.w + i] === "x" && !areaEm(cx, cy)) throw new Error(`${p.nome} em (${x},${y}) sai do chão no ladrilho (${cx},${cy})`);
+        if (c === "parede" && anda(cx, cy)) throw new Error(`${p.nome} em (${x},${y}) não está numa parede (${cx},${cy})`);
+        ocupado.set(chave, p.nome);
+    }
+    colocados.push({ peca: p, x, y });
+}
+const ilha = (dep, x, y) => { por(`posto-cima-${dep}`, x, y); por(`posto-${dep}`, x, y + 2); };
+const letreiroDe = (texto, cor, x, y) => por(letreiro(texto, cor), x, y);
+
+// --- Diretoria ---
+letreiroDe("DIRETORIA", DEPTO.diretoria.letreiro, 3, 1);
+por("quadro-arte", 11, 1); por("relogio", 13, 1);
+por("estante", 1, 2); por("mesa-diretor", 6, 3); por("estante", 13, 2);
+por("cofre", 10, 3);
+ilha("diretoria", 2, 6); ilha("diretoria", 5, 6);
+por("tapete", 10, 7); por("poltrona", 10, 7); por("poltrona", 12, 7); por("mesa-centro", 10, 8); por("sofa-ouro", 10, 9);
+por("planta", 15, 4); por("planta", 1, 10); por("planta", 15, 10); por("arquivo", 8, 11); por("arquivo", 9, 11);
+
+// --- As 4 salas de reunião ---
+for (const k of ["hipocrates", "galeno", "vesalius", "oswaldo"]) {
+    const a = AREAS[k], x = a.x0;
+    const nome = a.nome.replace("Sala ", "").toUpperCase();
+    const larg = Math.ceil((nome.length * 6 - 1 + 14) / T);
+    letreiroDe(nome, "#F0D58C", x + Math.floor((7 - larg) / 2), 1);
+    por("mesa-reuniao", x + 1, 6);
+    for (let i = 1; i <= 4; i++) { por("cadeira-n", x + i, 5); por("cadeira-s", x + i, 8); }
+    por("cadeira-o", x, 6); por("cadeira-o", x, 7); por("cadeira-l", x + 5, 6); por("cadeira-l", x + 5, 7);
+    por("planta", x + 6, 2); por("planta-pequena", x, 2);
+    por("sofa-verde", x + 1, 11); por("lixeira", x + 6, 11);
+}
+
+// --- Marketing ---
+letreiroDe("MARKETING", DEPTO.marketing.letreiro, 49, 1);
+por("mural-ideias", 53, 1); por("quadro-branco", 55, 1); por("relogio", 58, 1);
+for (const x of [49, 52]) { ilha("marketing", x, 3); ilha("marketing", x, 8); }
+por("ring-light", 59, 3); por("camera-tripe", 57, 5); por("sofa-azul", 56, 3);
+por("tapete", 56, 8); por("pufe-ouro", 56, 8); por("pufe-vinho", 58, 8); por("mesa-centro", 56, 9); por("pufe-azul", 56, 10); por("pufe-verde", 58, 10);
+por("planta", 60, 6); por("planta", 60, 10);
+
+// --- Corredores: plantas, bebedouro, quadros ---
+for (const x of [3, 12, 24, 32, 40, 48, 58]) por("quadro-arte", x, 13);
+por("planta", 1, 14); por("planta", 60, 14); por("bebedouro", 16, 14); por("planta-pequena", 46, 15);
+for (const x of [3, 14, 33, 47, 57]) por("quadro-arte", x, 30);
+por("planta", 1, 31); por("planta", 60, 31); por("bebedouro", 30, 31); por("impressora", 13, 32);
+
+// --- Tecnologia (20 postos, rack, área de daily) ---
+letreiroDe("TECNOLOGIA", DEPTO.tecnologia.letreiro, 2, 16);
+por("kanban", 12, 16); por("quadro-branco", 14, 16);
+for (const x of [2, 5, 8]) ilha("tecnologia", x, 18);
+for (const x of [2, 5]) ilha("tecnologia", x, 24);
+por("rack-servidor", 15, 18); por("rack-servidor", 16, 18); por("rack-servidor", 17, 18);
+por("tapete", 11, 24); por("pufe-azul", 11, 24); por("pufe-ouro", 13, 24); por("mesa-centro", 11, 25); por("pufe-verde", 11, 26); por("pufe-vinho", 13, 26);
+por("sofa-azul", 15, 28); por("planta", 1, 22); por("planta", 1, 28); por("planta-pequena", 12, 28); por("lixeira", 17, 25);
+por("estante", 12, 19);
+
+// --- Café ---
+letreiroDe("CAFÉ", "#F0D58C", 23, 16); por("relogio", 27, 16);
+por("cafeteira", 22, 17); por("micro-ondas", 23, 17); por("pia", 24, 17);
+for (const x of [25, 26, 27]) por("balcao", x, 17);
+por("geladeira", 28, 17);
+for (const [mx, my] of [[23, 20], [27, 20], [23, 23], [27, 23]]) { por("mesa-bistro", mx, my); por("banqueta", mx - 1, my); por("banqueta", mx + 1, my); }
+por("tapete", 22, 26); por("sofa-ouro-cima", 22, 28); por("mesa-centro", 23, 26); por("sofa-ouro-cima", 28, 28);
+por("bebedouro", 30, 19); por("planta", 30, 25); por("lixeira", 30, 22); por("planta-pequena", 22, 25);
+
+// --- Jogos ---
+letreiroDe("JOGOS", "#F0D58C", 32, 16); por("alvo-dardos", 35, 16); por("tv-videogame", 38, 16);
+por("sinuca", 33, 19); por("pingue-pongue", 33, 24);
+por("sofa-ouro-cima", 38, 21); por("pufe-azul", 40, 21); por("pufe-vinho", 37, 21);
+por("fliperama", 39, 24); por("fliperama", 40, 24); por("pebolim", 38, 28);
+por("planta", 32, 27); por("planta-pequena", 40, 27);
+
+// --- Comercial (24 postos, cabines, placar e o gongo da venda) ---
+letreiroDe("COMERCIAL", DEPTO.comercial.letreiro, 46, 16); por("placar-metas", 55, 16);
+por("gongo", 60, 17);
+for (const x of [46, 49, 52]) { ilha("comercial", x, 18); ilha("comercial", x, 24); }
+por("cabine-fone", 57, 18); por("cabine-fone", 58, 18); por("cabine-fone", 59, 18);
+por("tapete", 56, 23); por("sofa-verde", 56, 23); por("mesa-centro", 56, 24); por("poltrona", 58, 25);
+por("bebedouro", 60, 22); por("planta", 60, 27); por("planta", 55, 27); por("arquivo", 57, 28);
+
+// --- Financeiro (12 postos, arquivos, cofre) ---
+letreiroDe("FINANCEIRO", DEPTO.financeiro.letreiro, 1, 33);
+por("quadro-branco", 10, 33);
+for (const x of [2, 5, 8]) ilha("financeiro", x, 35);
+por("cofre", 12, 35); por("estante", 11, 41);
+for (const x of [1, 2, 3, 4]) por("arquivo", x, 44);
+por("planta", 12, 37); por("planta", 6, 42); por("impressora", 8, 42); por("lixeira", 9, 44);
+
+// --- CS (20 postos, mural de NPS, descompressão) ---
+letreiroDe("CS · SUCESSO DO CLIENTE", DEPTO.cs.letreiro, 15, 33);
+por("mural-nps", 27, 33); por("relogio", 30, 33);
+for (const x of [16, 19, 22, 25, 28]) ilha("cs", x, 35);
+por("tapete", 16, 41); por("sofa-verde", 16, 41); por("mesa-centro", 17, 42); por("pufe-ouro", 16, 43); por("pufe-azul", 18, 43);
+por("bebedouro", 22, 41); por("planta", 15, 40); por("planta", 31, 40); por("palmeira", 25, 41); por("estante", 28, 42); por("lixeira", 24, 44);
+
+// --- Recepção (a entrada da Sede) ---
+letreiroDe("RECEPÇÃO", "#F0D58C", 34, 33); por("relogio", 42, 33);
+por("balcao-recepcao", 37, 35);
+por("tapete-logo", 37, 39);
+por("sofa-ouro", 33, 38); por("poltrona", 33, 40); por("sofa-ouro", 43, 38); por("poltrona", 44, 40);
+por("vaso-alto", 33, 34); por("vaso-alto", 44, 34); por("totem", 42, 35);
+por("palmeira", 33, 43); por("palmeira", 44, 43); por("planta-pequena", 36, 44); por("planta-pequena", 41, 44);
+
+// --- Jardim (o "algo divertido": fonte, rede, mini-golfe, deck com guarda-sol) ---
+por("arvore", 46, 34); por("arvore", 59, 34); por("arvore", 46, 41);
+por("fonte", 52, 37);
+por("banco", 49, 37); por("banco", 55, 37);
+por("mini-golfe", 49, 41);
+por("guarda-sol", 56, 39); por("rede", 56, 43);
+for (const [x, y] of [[50, 35], [57, 35], [53, 40], [60, 39], [59, 41], [52, 44]]) por(y % 2 ? "canteiro-flor" : "arbusto", x, y);
+
+/* ==================== LADRILHOS (um tileset só) ==================== */
+const LADRILHOS = []; // { chave, desenhar(t, x, y), props }
+const ID = new Map();
+function ladrilho(chave, desenhar, props = {}) {
+    if (ID.has(chave)) return ID.get(chave);
+    ID.set(chave, LADRILHOS.length);
+    LADRILHOS.push({ chave, desenhar, props });
+    return LADRILHOS.length - 1;
+}
+for (const p of PISOS) ladrilho(`piso:${p.nome}`, p.desenhar);
+for (const p of PAREDES) ladrilho(`parede:${p.nome}`, p.desenhar, { collides: true });
+for (const lado of ["e", "d"]) ladrilho(`porta-entrada-${lado}`, (t, x, y) => {
+    t.ret(x, y, T, T, [42, 35, 28, 255]);
+    t.ret(x + 2, y + 2, T - 4, T - 2, [191, 227, 239, 210]);
+    t.ret(x + (lado === "e" ? T - 6 : 4), y + 12, 2, 9, [216, 178, 90, 255]);
+}, { collides: true });
+ladrilho("marca-entrada", () => {}, {});
+// Cada ladrilho de cada peça: desenhado recortando a peça inteira.
+const PECA_ID = new Map(); // "nome:i,j" -> id
+function ladrilhosDaPeca(p) {
+    for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) {
+        const chave = `${p.nome}:${i},${j}`;
+        if (PECA_ID.has(chave)) continue;
+        const m = p.mascara[j * p.w + i];
+        PECA_ID.set(chave, ladrilho(`peca:${chave}`, (t, x, y) => {
+            const r = t.recorte; t.recorte = [x, y, T, T];
+            p.desenhar(t, x - i * T, y - j * T);
+            t.recorte = r;
+        }, m === "x" ? { collides: true } : {}));
     }
 }
-ladrilho("parede-topo", (t, x, y) => { t.ret(x, y, T, T, hex("#3E352A")); t.ret(x, y, T, 2, hex("#4A4033")); }, colide);
-ladrilho("parede-frente", (t, x, y) => {
-    t.ret(x, y, T, T, hex("#3E352A")); t.ret(x, y + 14, T, 18, hex("#6B5D49")); t.ret(x, y + 14, T, 2, hex("#7C6C55"));
-    t.ret(x, y + 30, T, 2, hex("#4A4033"));
-}, colide);
-ladrilho("soleira", (t, x, y) => { t.ret(x, y, T, T, hex(PISOS.corredor[0])); t.ret(x, y, T, 4, hex("#3C2D19", 64)); });
-ladrilho("capacho", (t, x, y) => { t.ret(x, y, T, T, hex(PISOS.corredor[1])); t.ret(x + 2, y + 6, T - 4, 20, hex("#9A6F1F")); t.ret(x + 6, y + 10, T - 12, 12, hex("#B8893A")); });
-ladrilho("mesa", (t, x, y) => { t.ret(x, y + 6, T, 24, hex("#6E4B2E")); t.ret(x, y + 4, T, 18, hex("#8B5E3C")); t.ret(x, y + 4, T, 2, hex("#A0714A")); }, colide);
-ladrilho("balcao", (t, x, y) => { t.ret(x, y + 4, T, 26, hex("#5A3D25")); t.ret(x, y + 4, T, 6, hex("#9A6F1F")); }, colide);
-ladrilho("cadeira", (t, x, y) => { t.ret(x + 6, y + 8, 20, 18, hex("#5A1F18")); t.ret(x + 6, y + 8, 20, 6, hex("#6E2A20")); }, colide);
-ladrilho("palco", (t, x, y) => { t.ret(x, y, T, T, hex("#B8893A")); t.ret(x, y + 26, T, 6, hex("#9A6F1F")); });
-ladrilho("sofa", (t, x, y) => { t.ret(x + 4, y + 2, 24, 28, hex("#4F6F75")); t.ret(x + 8, y + 2, 20, 28, hex("#5C7F86")); }, colide);
-ladrilho("planta", (t, x, y) => {
-    t.ret(x + 10, y + 20, 12, 10, hex("#9A6F1F")); t.ret(x + 10, y + 20, 12, 2, hex("#B8893A"));
-    t.disco(x + 16, y + 13, 10, hex("#4E8A4A")); t.disco(x + 12, y + 10, 5, hex("#62A05C"));
-}, colide);
-for (const [i, nome] of ["fonte-ne", "fonte-nd", "fonte-se", "fonte-sd"].entries()) {
-    ladrilho(nome, (t, x, y) => {
-        const cx = i % 2 === 0 ? x + T : x, cy = i < 2 ? y + T : y;
-        t.disco(cx, cy, 26, hex("#B9AE98")); t.disco(cx, cy, 21, hex("#7FB3C8")); t.disco(cx - 5, cy - 5, 7, hex("#A9D2E0"));
-    }, colide);
-}
-for (let i = 0; i < 6; i++) {
-    ladrilho("telao-" + i, (t, x, y) => {
-        t.ret(x, y, T, T, hex("#3E352A")); t.ret(x, y + 6, T, 22, hex("#1D2A3A"));
-        t.ret(x, y + 26, T, 2, hex("#E4C270")); if (i === 0) t.ret(x, y + 6, 2, 22, hex("#E4C270")); if (i === 5) t.ret(x + T - 2, y + 6, 2, 22, hex("#E4C270"));
-    }, colide);
-}
+for (const { peca } of colocados) ladrilhosDaPeca(peca);
 
-/* ---------- planta ---------- */
-const W = 36, H = 22;
-const SALAS = {
-    plantao: { x0: 1, y0: 1, x1: 7, y1: 7, nome: "#plantão", canal: "plantao" },
-    casos: { x0: 9, y0: 1, x1: 15, y1: 7, nome: "#casos-clínicos", canal: "casos" },
-    mentoria: { x0: 17, y0: 1, x1: 23, y1: 7, nome: "#mentoria", canal: "mentoria" },
-    auditorio: { x0: 25, y0: 1, x1: 34, y1: 12, nome: "Auditório" },
-    corredor: { x0: 1, y0: 9, x1: 23, y1: 10, nome: "Corredor" },
-    cafe: { x0: 1, y0: 12, x1: 10, y1: 20, nome: "Café" },
-    recepcao: { x0: 12, y0: 12, x1: 23, y1: 20, nome: "Recepção · #geral", canal: "geral" },
-    jardim: { x0: 25, y0: 14, x1: 34, y1: 20, nome: "Jardim" }
-};
-const salaEm = (x, y) => Object.keys(SALAS).find(k => { const s = SALAS[k]; return x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1; });
-
-const g = [...Array(H)].map(() => Array(W).fill("#"));
-const put = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = c; };
-for (const k in SALAS) { const s = SALAS[k]; put(s.x0, s.y0, s.x1, s.y1, "."); }
-[[4, 8], [12, 8], [20, 8], [24, 9], [24, 10], [5, 11], [6, 11], [17, 11], [18, 11], [24, 17]].forEach(([x, y]) => g[y][x] = "D");
-g[21][17] = "E"; g[21][18] = "E";
-put(3, 3, 5, 4, "T"); put(11, 3, 13, 4, "T"); put(19, 3, 21, 4, "T");
-put(27, 2, 32, 2, "B");
-for (const y of [5, 7, 9]) { put(26, y, 28, y, "C"); put(31, y, 33, y, "C"); }
-put(2, 13, 6, 13, "K"); g[16][3] = "T"; g[16][7] = "T"; g[18][5] = "T"; g[20][1] = "P"; g[12][10] = "P";
-put(16, 14, 20, 14, "K"); g[12][23] = "P"; put(13, 17, 13, 19, "S"); put(22, 18, 22, 19, "S");
-g[16][29] = "F0"; g[16][30] = "F1"; g[17][29] = "F2"; g[17][30] = "F3";
-g[14][25] = "P"; g[20][34] = "P"; g[14][34] = "P"; g[20][25] = "P"; g[18][27] = "P"; g[15][32] = "P";
-g[1][15] = "P"; g[1][23] = "P";
-
-const gid = nome => ID[nome] + 1;
-const chao = [], paredes = [], moveis = [], inicio = [];
+/* ==================== CAMADAS ==================== */
+const camada = () => Array(W * H).fill(0);
+const L = { chao: camada(), tapete: camada(), paredes: camada(), parede: camada(), moveis: camada(), acima: camada(), start: camada() };
+const gid = id => id + 1;
+const variante = (x, y, n) => ((x * 7 + y * 13 + ((x * y) % 5)) % n);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const c = g[y][x], sala = salaEm(x, y);
-    let piso = 0, parede = 0, movel = 0;
-    if (c === "#") {
-        if (y === 0 && x >= 27 && x <= 32) parede = gid("telao-" + (x - 27));
-        else parede = gid(y + 1 < H && g[y + 1][x] !== "#" ? "parede-frente" : "parede-topo");
-    } else if (c === "D") piso = gid("soleira");
-    else if (c === "E") piso = gid("capacho");
-    else {
-        piso = gid(`piso-${sala}-${(x + y) % 2}`);
-        const m = { T: "mesa", K: "balcao", C: "cadeira", B: "palco", S: "sofa", P: "planta", F0: "fonte-ne", F1: "fonte-nd", F2: "fonte-se", F3: "fonte-sd" }[c];
-        if (m) movel = gid(m);
+    const i = y * W + x, k = areaEm(x, y);
+    if (k) {
+        const a = AREAS[k];
+        let nome = a.piso;
+        if (nome === "grama") nome = `grama-${variante(x, y, 4)}`;
+        else if (nome === "pedra") nome = `pedra-${(x + y) % 2}`;
+        else nome = `${nome}-${variante(x, y, 2)}`;
+        if (k === "jardim" && x >= 56 && y >= 40) nome = `deck-${(x + y) % 2}`;
+        if (k === "jardim" && (x === 53 || x === 54) && y <= 36) nome = "caminho";
+        L.chao[i] = gid(ID.get(`piso:${nome}`));
+    } else if (porta.has(`${x},${y}`)) {
+        L.chao[i] = gid(ID.get(`piso:pedra-${(x + y) % 2}`));
+    } else if (ENTRADA.some(([ex, ey]) => ex === x && ey === y)) {
+        L.paredes[i] = gid(ID.get(`porta-entrada-${x === ENTRADA[0][0] ? "e" : "d"}`));
+    } else {
+        const frente = anda(x, y + 1);
+        let tipo = frente ? "frente" : "topo";
+        // a frente das salas de reunião é de vidro: dá para ver quem está reunido
+        if (frente && y === 13 && AREAS[areaEm(x, 12)]?.reuniao) tipo = "vidro";
+        // janelas na fachada de cima, nos escritórios
+        if (frente && y === 1 && x % 4 === 0 && !AREAS[areaEm(x, 2)]?.reuniao) tipo = "janela";
+        L.paredes[i] = gid(ID.get(`parede:${tipo}`));
     }
-    chao.push(piso); paredes.push(parede); moveis.push(movel); inicio.push(0);
 }
-const marca = (camada, x, y, nome) => { camada[y * W + x] = gid(nome); };
-marca(inicio, 17, 20, "entrada"); marca(inicio, 18, 20, "entrada");
-// Uma camada por entrada, com o nome do canal: é o nome da camada que o WorkAdventure casa com o
-// "#plantao" do endereço (StartPositionCalculator, getStartPositionFromLayerName).
-const PONTOS = { plantao: [[4, 6], [3, 6], [5, 6]], casos: [[12, 6], [11, 6], [13, 6]], mentoria: [[20, 6], [19, 6], [21, 6]], geral: [[17, 12], [18, 12]], auditorio: [[29, 4], [30, 4]] };
-const camadasDeEntrada = Object.entries(PONTOS).map(([nome, pts]) => {
-    const data = Array(W * H).fill(0);
-    for (const [x, y] of pts) marca(data, x, y, "entrada-" + nome);
-    return { nome, data };
-});
-
-/* ---------- objetos: áreas das salas e rótulos ---------- */
-let proxObj = 1;
-const objetos = [];
-for (const [k, s] of Object.entries(SALAS)) {
-    const props = [{ name: "sala", type: "string", value: k }];
-    if (s.canal) props.push({ name: "canal", type: "string", value: s.canal });
-    objetos.push({
-        id: proxObj++, name: s.nome, type: "area", class: "area", visible: true, rotation: 0,
-        x: s.x0 * T, y: s.y0 * T, width: (s.x1 - s.x0 + 1) * T, height: (s.y1 - s.y0 + 1) * T, properties: props
-    });
-    if (k === "corredor") continue;
-    const ly = (k === "auditorio" ? 3 : s.y0) * T + 6;
-    objetos.push({
-        id: proxObj++, name: "rotulo-" + k, type: "", visible: true, rotation: 0,
-        x: s.x0 * T + 6, y: ly, width: 300, height: 16,
-        text: { text: s.nome, pixelsize: 8, color: k === "auditorio" ? "#f4eedf" : "#3e352a", wrap: false }
-    });
+for (const { peca: p, x, y } of colocados) for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) {
+    const nomeCamada = camadaDoLadrilho(p, p.mascara[j * p.w + i]);
+    L[nomeCamada][(y + j) * W + x + i] = gid(PECA_ID.get(`${p.nome}:${i},${j}`));
 }
+// as janelas não podem ficar embaixo de um enfeite de parede
+for (let i = 0; i < W * H; i++) if (L.parede[i] && L.paredes[i] === gid(ID.get("parede:janela"))) L.paredes[i] = gid(ID.get("parede:frente"));
+// a pessoa chega pela porta da rua, em cima do tapete da recepção
+for (const [x, y] of [[38, 43], [39, 43], [37, 43], [40, 43]]) L.start[y * W + x] = gid(ID.get("marca-entrada"));
+// entradas por área, para links futuros ("…/sede#tecnologia")
+const ENTRADAS_DE_AREA = {
+    recepcao: [[38, 42], [39, 42]], diretoria: [[7, 12], [8, 12]], tecnologia: [[9, 17], [10, 17]], financeiro: [[6, 34], [7, 34]],
+    cs: [[24, 34], [25, 34]], comercial: [[51, 17], [52, 17]], marketing: [[54, 12], [55, 12]], cafe: [[29, 18], [26, 25]],
+    jogos: [[36, 22], [37, 22]], jardim: [[52, 35], [53, 35]],
+    hipocrates: [[20, 10]], galeno: [[28, 10]], vesalius: [[36, 10]], oswaldo: [[44, 10]]
+};
 
-/* ---------- saída ---------- */
-mkdirSync(DIST, { recursive: true });
+/* ==================== SAÍDA: o mapa do WorkAdventure ==================== */
+rmSync(DIST, { recursive: true, force: true });
+mkdirSync(join(DIST, "wokas"), { recursive: true });
+const COLUNAS = 16;
 const linhasTs = Math.ceil(LADRILHOS.length / COLUNAS);
-const tela = new Tela(COLUNAS * T, linhasTs * T);
+const ts = new Tela(COLUNAS * T, linhasTs * T);
 LADRILHOS.forEach((l, i) => {
     const ox = (i % COLUNAS) * T, oy = Math.floor(i / COLUNAS) * T;
-    tela.recorte = [ox, oy]; // cada ladrilho só pinta dentro do próprio quadrado
-    l.desenho(tela, ox, oy);
+    ts.recorte = [ox, oy, T, T];
+    l.desenhar(ts, ox, oy);
 });
-writeFileSync(join(DIST, "sede-tiles.png"), png(tela));
+ts.recorte = null;
+writeFileSync(join(DIST, "sede-tiles.png"), png(ts));
 
-const tipo = v => typeof v === "boolean" ? "bool" : "string";
-const camada = (id, name, data, props) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data, ...(props ? { properties: props } : {}) });
+let proxObj = 1;
+const objetos = [];
+for (const [k, a] of Object.entries(AREAS)) {
+    if (a.corredor) continue;
+    const props = [{ name: "area", type: "string", value: k }];
+    if (a.depto) props.push({ name: "departamento", type: "string", value: a.depto });
+    if (a.reuniao) props.push({ name: "focusable", type: "bool", value: true }, { name: "zoom_margin", type: "float", value: 0.4 }, { name: "salaDeReuniao", type: "bool", value: true });
+    objetos.push({ id: proxObj++, name: a.nome, type: "area", class: "area", visible: true, rotation: 0, x: a.x0 * T, y: a.y0 * T, width: (a.x1 - a.x0 + 1) * T, height: (a.y1 - a.y0 + 1) * T, properties: props });
+}
+const camadaTmj = (id, name, data, props) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data, ...(props ? { properties: props } : {}) });
+const tipo = v => typeof v === "boolean" ? "bool" : typeof v === "number" ? "float" : "string";
+const entradas = Object.entries(ENTRADAS_DE_AREA).map(([nome, pts], n) => {
+    const data = camada();
+    for (const [x, y] of pts) data[y * W + x] = gid(ID.get("marca-entrada"));
+    return camadaTmj(30 + n, nome, data, [{ name: "startLayer", type: "bool", value: true }]);
+});
 const mapa = {
     compressionlevel: -1, type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down",
-    infinite: false, width: W, height: H, tilewidth: T, tileheight: T, nextlayerid: 20, nextobjectid: proxObj,
+    infinite: false, width: W, height: H, tilewidth: T, tileheight: T, nextlayerid: 60, nextobjectid: proxObj,
     properties: [
         { name: "mapName", type: "string", value: "Sede" },
-        { name: "mapDescription", type: "string", value: "Escritório virtual da Império Médico: uma sala por canal da comunidade." },
-        { name: "mapCopyright", type: "string", value: "Ladrilhos desenhados para a Sede (gerar.mjs)." }
+        { name: "mapDescription", type: "string", value: "Escritório virtual da comunidade: departamentos, salas de reunião, café, jogos e jardim." },
+        { name: "mapCopyright", type: "string", value: "Ladrilhos, móveis e personagens desenhados para a Sede (contrib/sede/mapa)." }
     ],
     layers: [
-        camada(1, "chao", chao),
-        camada(2, "paredes", paredes),
-        camada(3, "moveis", moveis),
-        camada(4, "start", inicio),
-        ...camadasDeEntrada.map((c, i) => camada(10 + i, c.nome, c.data, [{ name: "startLayer", type: "bool", value: true }])),
-        { id: 6, name: "floorLayer", type: "objectgroup", draworder: "topdown", opacity: 1, visible: true, x: 0, y: 0, objects: objetos }
+        camadaTmj(1, "chao", L.chao),
+        camadaTmj(2, "tapetes", L.tapete),
+        camadaTmj(3, "paredes", L.paredes),
+        camadaTmj(4, "enfeites-de-parede", L.parede),
+        camadaTmj(5, "moveis", L.moveis),
+        camadaTmj(6, "start", L.start),
+        ...entradas,
+        { id: 20, name: "floorLayer", type: "objectgroup", draworder: "topdown", opacity: 1, visible: true, x: 0, y: 0, objects: objetos },
+        camadaTmj(21, "acima", L.acima)
     ],
     tilesets: [{
         firstgid: 1, name: "sede", image: "sede-tiles.png", imagewidth: COLUNAS * T, imageheight: linhasTs * T,
@@ -227,4 +326,79 @@ const mapa = {
     }]
 };
 writeFileSync(join(DIST, "sede.tmj"), JSON.stringify(mapa));
-console.log(`ok: ${LADRILHOS.length} ladrilhos, mapa ${W}×${H}, ${objetos.length} objetos → ${DIST}`);
+
+/* ==================== SAÍDA: personagens ==================== */
+const folhas = {};
+rmSync(WOKAS_DA_PONTE, { recursive: true, force: true });
+mkdirSync(WOKAS_DA_PONTE, { recursive: true });
+for (const p of PERSONAGENS) {
+    folhas[p.id] = folhaDoPersonagem(p);
+    const bytes = png(folhas[p.id]);
+    writeFileSync(join(DIST, "wokas", `${p.id}.png`), bytes);
+    writeFileSync(join(WOKAS_DA_PONTE, `${p.id}.png`), bytes);
+}
+const listaDeWokas = JSON.stringify(PERSONAGENS.map(({ id, nome }) => ({ id, nome })), null, 2);
+writeFileSync(join(DIST, "wokas.json"), listaDeWokas);
+writeFileSync(join(WOKAS_DA_PONTE, "wokas.json"), listaDeWokas);
+
+/* ==================== SAÍDA: as prévias para o artefato ==================== */
+const previa = new Tela(W * T, H * T);
+const pintar = dados => dados.forEach((g, i) => {
+    if (!g) return;
+    const id = g - 1, x = (i % W) * T, y = Math.floor(i / W) * T;
+    previa.colar(ts, x, y, (id % COLUNAS) * T, Math.floor(id / COLUNAS) * T, T, T);
+});
+for (const nome of ["chao", "tapete", "paredes", "parede", "moveis"]) pintar(L[nome]);
+// gente: sentada nos postos (de costas nos de baixo, de frente nos de cima) e circulando
+const ids = PERSONAGENS.map(p => p.id);
+let n = 0;
+const gente = [];
+const pessoa = (x, y, dir, quem) => gente.push({ x, y, dir, quem: quem ?? ids[(n++ * 5) % ids.length] });
+const DEP_PESSOA = { tecnologia: ["imperio-dev", "imperio-dev-2"], cs: ["imperio-cs"], diretoria: ["imperio-diretor", "imperio-diretora"], comercial: ["imperio-comercial"], financeiro: ["imperio-financeiro"], marketing: ["imperio-marketing", "imperio-camiseta"] };
+colocados.forEach(({ peca, x, y }, k) => {
+    if (!peca.nome.startsWith("posto-") || k % 3 === 1) return; // alguns postos vazios
+    const dep = peca.nome.split("-").pop(), opcoes = DEP_PESSOA[dep];
+    for (const lado of [0, 1]) {
+        if ((k + lado) % 5 === 2) continue;
+        const q = (k + lado) % 4 === 0 ? undefined : opcoes ? opcoes[(k + lado) % opcoes.length] : undefined;
+        if (peca.nome.startsWith("posto-cima-")) pessoa(x + lado, y, 0, q);
+        else pessoa(x + lado, y + 1, 3, q);
+    }
+});
+// uma reunião acontecendo, gente no café, nos jogos, na recepção e no jardim
+for (let i = 1; i <= 4; i++) { pessoa(AREAS.galeno.x0 + i, 5, 0, ids[(i * 3) % ids.length]); if (i % 2) pessoa(AREAS.galeno.x0 + i, 8, 3, ids[(i * 7) % ids.length]); }
+pessoa(22, 20, 2, "imperio-medica-jaleco"); pessoa(24, 20, 1, "imperio-cirurgia-verde"); pessoa(26, 19, 3, "imperio-camiseta");
+pessoa(36, 21, 1, "imperio-dev"); pessoa(32, 20, 2, "imperio-cirurgia-azul"); pessoa(38, 22, 3, "imperio-comercial");
+pessoa(38, 41, 3, "imperio-medico-jaleco"); pessoa(39, 37, 0, "imperio-cs");
+pessoa(51, 39, 0, "imperio-cirurgia-vinho"); pessoa(57, 42, 0, "imperio-medica-jaleco-2");
+pessoa(20, 24, 0, "imperio-medico-jaleco-2"); pessoa(30, 14, 2, "imperio-diretora");
+gente.sort((a, b) => a.y - b.y);
+for (const g of gente) previa.colar(folhas[g.quem], g.x * T, g.y * T - 10, 32, g.dir * 32, 32, 32);
+pintar(L.acima);
+writeFileSync(join(DIST, "previa-mapa.png"), png(previa));
+
+// galeria de personagens: cada um parado de frente, em escala 3×
+const ESC = 3, cel = 40;
+const galeria = new Tela(8 * cel * ESC, Math.ceil(PERSONAGENS.length / 8) * cel * ESC);
+PERSONAGENS.forEach((p, k) => {
+    const peq = new Tela(cel, cel);
+    peq.colar(folhas[p.id], 4, 4, 32, 0, 32, 32);
+    const gx = (k % 8) * cel * ESC, gy = Math.floor(k / 8) * cel * ESC;
+    for (let j = 0; j < cel; j++) for (let i = 0; i < cel; i++) {
+        const q = (j * cel + i) * 4;
+        if (peq.px[q + 3]) galeria.ret(gx + i * ESC, gy + j * ESC, ESC, ESC, [peq.px[q], peq.px[q + 1], peq.px[q + 2], peq.px[q + 3]]);
+    }
+});
+writeFileSync(join(DIST, "previa-personagens.png"), png(galeria));
+
+// cada mesa de posto tem 2 lugares
+const postosPorDepto = colocados.filter(c => c.peca.nome.startsWith("posto-")).reduce((s, c) => { const d = c.peca.nome.split("-").pop(); s[d] = (s[d] ?? 0) + 2; return s; }, {});
+writeFileSync(join(DIST, "planta.json"), JSON.stringify({
+    largura: W, altura: H, ladrilho: T,
+    areas: Object.entries(AREAS).filter(([, a]) => !a.corredor).map(([id, a]) => ({ id, nome: a.nome, x: a.x0, y: a.y0, w: a.x1 - a.x0 + 1, h: a.y1 - a.y0 + 1, depto: a.depto ?? null, reuniao: !!a.reuniao })),
+    postos: postosPorDepto, pecas: colocados.length, ladrilhos: LADRILHOS.length,
+    personagens: PERSONAGENS.map(({ id, nome }) => ({ id, nome }))
+}, null, 2));
+
+const postos = Object.values(postosPorDepto).reduce((s, v) => s + v, 0);
+console.log(`ok: mapa ${W}×${H}, ${LADRILHOS.length} ladrilhos, ${colocados.length} peças, ${postos} lugares de trabalho ${JSON.stringify(postosPorDepto)}, ${PERSONAGENS.length} personagens → ${DIST}`);

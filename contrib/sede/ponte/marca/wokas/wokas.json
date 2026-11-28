@@ -1,0 +1,66 @@
+[
+  {
+    "id": "imperio-medica-jaleco",
+    "nome": "Médica de jaleco"
+  },
+  {
+    "id": "imperio-medico-jaleco",
+    "nome": "Médico de jaleco"
+  },
+  {
+    "id": "imperio-medica-jaleco-2",
+    "nome": "Médica de jaleco (coque)"
+  },
+  {
+    "id": "imperio-medico-jaleco-2",
+    "nome": "Médico de jaleco (grisalho)"
+  },
+  {
+    "id": "imperio-cirurgia-verde",
+    "nome": "Pijama cirúrgico verde"
+  },
+  {
+    "id": "imperio-cirurgia-azul",
+    "nome": "Pijama cirúrgico azul"
+  },
+  {
+    "id": "imperio-cirurgia-vinho",
+    "nome": "Pijama cirúrgico vinho"
+  },
+  {
+    "id": "imperio-diretor",
+    "nome": "Diretor de terno"
+  },
+  {
+    "id": "imperio-diretora",
+    "nome": "Diretora de blazer"
+  },
+  {
+    "id": "imperio-dev",
+    "nome": "Dev de moletom"
+  },
+  {
+    "id": "imperio-dev-2",
+    "nome": "Dev de moletom (fone)"
+  },
+  {
+    "id": "imperio-cs",
+    "nome": "CS com headset"
+  },
+  {
+    "id": "imperio-comercial",
+    "nome": "Comercial de camisa"
+  },
+  {
+    "id": "imperio-financeiro",
+    "nome": "Financeiro de colete"
+  },
+  {
+    "id": "imperio-marketing",
+    "nome": "Marketing criativa"
+  },
+  {
+    "id": "imperio-camiseta",
+    "nome": "Camiseta Império"
+  }
+]

@@ -27,6 +27,17 @@ const SEDE_URL = env("SEDE_URL", "http://sede.localhost:8088").replace(/\/$/, ""
 const SEDE_ORG = env("SEDE_ORG", "imperio-medico");
 const MAPA_WAM = env("MAPA_WAM", `${SEDE_URL}/map-storage/sede.wam`);
 const WOKA = JSON.parse(readFileSync(env("WOKA_JSON", "/dados/woka.json"), "utf8"));
+// Os personagens da Império (jaleco, pijama cirúrgico, terno…), desenhados em mapa/personagens.mjs.
+// Entram como a PRIMEIRA coleção da escolha de personagem; os do WorkAdventure continuam depois.
+const WOKAS_IMPERIO = JSON.parse(readFileSync(new URL("./marca/wokas/wokas.json", import.meta.url), "utf8"));
+const WOKA_PNG = new Map(WOKAS_IMPERIO.map(w => [w.id, readFileSync(new URL(`./marca/wokas/${w.id}.png`, import.meta.url))]));
+if (WOKA.woka?.collections) {
+    for (const c of WOKA.woka.collections) c.position = (c.position ?? 0) + 1;
+    WOKA.woka.collections.unshift({
+        name: "Império Médico", position: 0,
+        textures: WOKAS_IMPERIO.map((w, i) => ({ id: w.id, name: w.nome, url: `/sede-marca/wokas/${w.id}.png`, position: i }))
+    });
+}
 const COMPANHEIROS = JSON.parse(readFileSync(env("COMPANHEIROS_JSON", "/dados/companions.json"), "utf8"));
 const MARCA = `${SEDE_URL}/sede-marca`;
 
@@ -150,9 +161,16 @@ createServer(async (req, res) => {
             res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" });
             return res.end(url.pathname.endsWith("logo.svg") ? LOGO : PORTA_SVG);
         }
+        const woka = /^\/sede-marca\/wokas\/([a-z0-9-]+)\.png$/.exec(url.pathname);
+        if (woka && WOKA_PNG.has(woka[1])) {
+            res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+            return res.end(WOKA_PNG.get(woka[1]));
+        }
         if (url.pathname === "/saude") return json(res, 200, { ok: true });
         // o WorkAdventure pergunta isto ao subir SEM mandar o segredo (AdminApi.fetchCapabilities); não revela nada
-        if (url.pathname === "/api/capabilities") return json(res, 200, {});
+        // "api/woka/list": "v1" faz o WorkAdventure pedir a lista de personagens AQUI (com os da
+        // Império); sem isso ele usa a própria lista e os nossos nunca aparecem (AdminApi, WokaService).
+        if (url.pathname === "/api/capabilities") return json(res, 200, { "api/woka/list": "v1" });
 
         // tudo o mais é do WorkAdventure, que se apresenta com o segredo (sem "Bearer")
         if (req.headers.authorization !== TOKEN) return json(res, 403, { erro: "credencial inválida" });

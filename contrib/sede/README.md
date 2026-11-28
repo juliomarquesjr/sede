@@ -13,8 +13,9 @@ WorkAdventure original, sem mudança, para trazer as versões novas sem conflito
 
 Proposta **B + recepção da C** (artefato "Chegada à Sede"):
 
-- **Cada canal tem uma sala no mapa.** O cabeçalho do canal, na Comunidade, mostra quem está na
-  sala e o botão "Entrar na sala". Ele leva a `…/sede#<canal>`, e a pessoa aparece dentro da sala.
+- **A Sede é da comunidade** (correção do Julio no mesmo dia: os canais não precisam de sala). Na
+  Comunidade, a linha "Sede" no topo da lista de canais leva à recepção do escritório, que é
+  dividido por departamentos.
 - **Na primeira visita, a recepção:** escolha do personagem e conferência de câmera e microfone.
   Essas telas já vêm prontas no WorkAdventure, e ele lembra a escolha nas visitas seguintes.
 
@@ -34,7 +35,7 @@ Abra no Chrome ou no Firefox (`*.localhost` dispensa HTTPS, então câmera e mic
 | Endereço | O que mostra |
 |---|---|
 | `http://sede.localhost:8088/@/imperio-medico/imperio-medico/sede` | Sede ativa, todos podem usar |
-| `…/imperio-medico/imperio-medico/sede#plantao` | chega direto na sala do #plantão (vale `casos`, `mentoria`, `geral`, `auditorio`) |
+| `…/imperio-medico/imperio-medico/sede#tecnologia` | chega direto numa área (vale `diretoria`, `financeiro`, `cs`, `comercial`, `marketing`, `cafe`, `jogos`, `jardim` e as salas `hipocrates`, `galeno`, `vesalius`, `oswaldo`) |
 | `…/imperio-medico/mentoria-2027/sede` | comunidade com a Sede **desativada** |
 | `…/imperio-medico/residencia-clinica/sede` | Sede ativa, mas a pessoa **não tem permissão** |
 | `http://sede.localhost:8088/map-storage/` | lista de mapas (usuário e senha do `.env`) |
@@ -56,7 +57,7 @@ docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
 - A ponte pergunta à Comunidade em `COMUNIDADE_API_URL` (padrão: a API do ecossistema,
   `http://host.docker.internal:8094/api/v1`). Para testar uma branch, suba a API dela noutra porta
   e aponte o `.env` para ela.
-- Na Comunidade: ligue a Sede em **Configurações da comunidade → Sede**. O "Entrar na sala" só
+- Na Comunidade: ligue a Sede em **Configurações da comunidade → Sede**. A linha "Sede" só
   aparece com `COMUNIDADE_SEDE_URL=http://sede.localhost:8088` na API.
 - Contas de teste: `portal-aluno/docs/usuarios-de-teste.md`.
 
@@ -64,7 +65,7 @@ docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
 
 | Caso | Comunidade | Sede |
 |---|---|---|
-| ligada, pessoa com `usar_sede` | "Entrar na sala" aparece | entra sem pedir a senha de novo |
+| ligada, pessoa com `usar_sede` | a linha "Sede" aparece | entra sem pedir a senha de novo |
 | desligada | o botão some | "A Sede está desativada" |
 | membro sem `usar_sede` | o botão some | "Você não tem acesso à Sede" |
 | primeira visita pelo `#mentoria` | — | login, recepção (nome, personagem, câmera) e chega **na sala da Mentoria** |
@@ -81,7 +82,7 @@ docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
   `comunidade-frontend` do Keycloak precisa da porta nos `redirectUris`. As portas do ecossistema
   (5176) já vêm liberadas.
 
-**Primeira visita também cai na sala do canal** (corrigido e conferido em 28/11/2026). O login do
+**A primeira visita também respeita o `#área` do endereço** (corrigido e conferido em 28/11/2026). O login do
 WorkAdventure devolvia a pessoa sem o `#sala` (`AuthenticateController` faz `playUri + "?token="`, e
 o front tira o `#` antes de mandar ao login), e ela caía sempre na Recepção. A correção mora em
 `play/` (veja "O `play` da Sede", abaixo).
@@ -106,17 +107,31 @@ contrib/sede/
 
 ### O mapa
 
-`mapa/gerar.mjs` desenha tudo por código, sem tileset de terceiros, então não há licença de arte a
-cuidar. A planta é uma grade de 36×22 ladrilhos de 32px:
+Tudo é desenhado por código, sem arte de terceiros, então não há licença de arte a cuidar:
 
-- uma **sala por canal**: #plantão, #casos-clínicos, #mentoria e a recepção, que é o #geral;
-- corredor, café, auditório (com palco e telão) e jardim;
-- uma **camada de entrada por canal**, com o nome do canal. É o nome da camada que o WorkAdventure
-  casa com o `#plantao` do endereço;
-- uma **área nomeada por sala** na `floorLayer`, com as propriedades `sala` e `canal`, para os
-  scripts do mapa saberem em que canal a pessoa está.
+- **`mapa/desenho.mjs`**: a tela em memória, o codificador de PNG e uma fonte de pixel 5×7 com os
+  acentos do português, usada nos letreiros;
+- **`mapa/pecas.mjs`**: o catálogo de pisos, paredes e móveis. Cada peça tem uma máscara por
+  ladrilho: `x` bloqueia, `.` é livre (cadeira, tapete) e `a` fica por cima do personagem (copa de
+  planta, topo de estante);
+- **`mapa/personagens.mjs`**: os 16 personagens da Império, no formato do WorkAdventure (96×128).
+  Saem em `ponte/marca/wokas/`, e a ponte os serve como a primeira coleção da escolha de personagem;
+- **`mapa/gerar.mjs`**: a planta (62×46). Seis departamentos com 100 lugares de trabalho (Diretoria 8,
+  Tecnologia 20, Financeiro 12, CS 20, Comercial 24, Marketing 16), quatro salas de reunião
+  (Hipócrates, Galeno, Vesalius e Oswaldo Cruz), Café, Jogos, Recepção (onde todo mundo chega) e
+  Jardim.
+
+A Sede é **da comunidade**, não do canal: a entrada é a recepção. Cada área também tem uma camada de
+entrada com o nome dela (`…/sede#tecnologia`), para links futuros.
+
+O gerador também desenha `dist/previa-mapa.png`, o mapa inteiro montado com gente sentada, e
+`dist/previa-personagens.png`. São as imagens do artefato de aprovação: o que se aprova é o que sobe.
 
 Para mudar a planta, edite `gerar.mjs` e rode `mapa/enviar.sh` de novo.
+
+⚠️ **As salas de reunião ainda não isolam o áudio.** A conversa abre por proximidade, e quem
+estiver colado no vidro do lado de fora pode entrar na roda. Para isolar, falta ligar o LiveKit
+na Sede.
 
 ### O `play` da Sede
 
