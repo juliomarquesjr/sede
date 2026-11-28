@@ -10,7 +10,7 @@
 ## O desenho
 
 ```
-navegador ── https://sede.imperiomedico.com.br ──► Railway, projeto "Sede"
+navegador ── https://sede.imperiomedico.com.br ──► Railway, projeto "Sede - Comunidade Medica"
                                                      proxy (Caddy) ──► play :3000 e :3001 (/ws/)
                                                                    ──► back :8080 (/api)
                                                                    ──► map-storage :3000 (/map-storage)
@@ -56,7 +56,7 @@ login ── https://sso.imperiomedico.com.br/realms/imperio-medico (cliente "se
    uma por linha (`chave: segredo`), sem tirar a da Comunidade nem mexer em `EGRESS_*`. Atenção às
    armadilhas do `deploy/chamada/coolify/LEIA-ME.md` da Comunidade (`is_literal: false`, conferir o
    `real_value`). Reiniciar e conferir que a chamada da Comunidade continua conectando.
-4. **Railway:** projeto `Sede`, ambiente `production`, os serviços da tabela abaixo, com as
+4. **Railway:** projeto `Sede - Comunidade Medica`, ambiente `production`, os serviços da tabela abaixo, com as
    variáveis de `.env.producao.exemplo`.
 5. **DNS (Cloudflare):** `sede` CNAME para o endereço que o Railway der ao `proxy`, sem a nuvem
    laranja (o Railway emite o certificado).
