@@ -1,11 +1,11 @@
 # Sede em produção
 
-> Estado em **28/11/2026: subindo.** Projeto `Sede` no Railway criado, os seis serviços no ar
-> (endereço provisório `proxy-production-bafe94e1.up.railway.app` responde página, ícone, API e
-> coleções), segredos como variáveis compartilhadas e cópia em `contrib/sede/.env.producao` (fora do
-> git). **Falta:** DNS na Cloudflare (passo 5), cliente `sede` no Keycloak (passo 2, e então
-> `OPENID_CLIENT_SECRET` compartilhada), chave no LiveKit (passo 3), mapa (passo 6) e o passo 7.
-> Ensaiado antes na máquina com o proxy de produção (`docker-compose.teste-local.yaml`) e o LiveKit v1.9.
+> Estado em **28/11/2026: no ar, sem login.** `https://sede.imperiomedico.com.br` responde com
+> certificado, o mapa foi enviado e a tela da Sede abre ("Entre pela sua comunidade"). Segredos como
+> variáveis compartilhadas do projeto, com cópia em `contrib/sede/.env.producao` (fora do git).
+> **Falta:** cliente `sede` no Keycloak (passo 2, e então `OPENID_CLIENT_SECRET` compartilhada),
+> chave no LiveKit (passo 3), passo 7 e conferir. Ensaiado antes na máquina com o proxy de produção
+> (`docker-compose.teste-local.yaml`) e o LiveKit v1.9.
 
 ## O desenho
 
@@ -83,6 +83,12 @@ padrão do fork), onde `contrib/sede/` não existe: o build falha com "directory
 Corrige com a mutação `serviceConnect(id, input:{repo:"juliomarquesjr/sede", branch:"sede/piloto"})`
 (`railway api`). A pasta (`rootDirectory`) e o `dockerfilePath` vão por `serviceInstanceUpdate`, e as
 variáveis compartilhadas por `variableCollectionUpsert` sem `serviceId`.
+
+⚠️ **O map-storage precisa de `RAILWAY_RUN_UID=0`.** O volume do Railway nasce do root (com
+`lost+found`) e a imagem roda como usuário comum: sem isso, o envio do mapa dá 500 com `EACCES`.
+
+⚠️ **O map-storage escreve o token do envio no log** ("Bearer authentication received: ...", do
+WorkAdventure). O log do Railway é só de quem tem o projeto, mas quem ler ali tem o `MAPAS_TOKEN`.
 
 ## Conferir depois de subir
 
