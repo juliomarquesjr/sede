@@ -174,6 +174,14 @@ createServer(async (req, res) => {
                 const c = await fonte.consultar(s.slug, { accessToken: q.get("accessToken") || undefined, email: emailDe(quem) });
                 if (!c.existe) return json(res, 200, NAO_EXISTE());
                 if (!c.sedeAtiva) return json(res, 200, DESATIVADA(c.nome));
+                // ⚠️ ANÔNIMO NÃO É "SEM PERMISSÃO": é "ainda não entrou". Quem guardou uma sessão anônima
+                // (de antes do login ser obrigatório) cairia na tela de erro, e o botão dela faz LOGOUT —
+                // que quebra com 500 para quem nunca entrou. Manda direto para o login do Contas.
+                if (c.semLogin && env("LOGIN_OBRIGATORIO", "false") === "true") {
+                    const entrar = new URL("/login-screen", SEDE_URL);
+                    entrar.searchParams.set("playUri", q.get("playUri")); // com o #sala: volta para a sala do canal
+                    return json(res, 200, { status: "error", type: "redirect", urlToRedirect: entrar.href });
+                }
                 if (!c.podeUsar) {
                     console.info(`ponte: ${quem} sem permissão em ${s.slug}`);
                     return json(res, 200, SEM_PERMISSAO(c.nome, c.semLogin));

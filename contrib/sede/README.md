@@ -5,9 +5,9 @@ onde cada pessoa anda com um personagem, e áudio e vídeo abrem sozinhos quando
 alguém. **Tudo o que é nosso mora nesta pasta (`contrib/sede/`)**. O resto do repositório é o
 WorkAdventure original, sem mudança, para trazer as versões novas sem conflito.
 
-> **Estado em 28/11/2026: piloto local.** Roda na máquina com as imagens oficiais `v1.35.2`, o
-> mapa da Sede e a ponte com respostas de exemplo. Ainda não há login pelo Contas nem integração
-> com a Comunidade de verdade (veja "O que falta").
+> **Estado em 28/11/2026: piloto local.** Roda na máquina com as imagens oficiais `v1.35.2` e o
+> mapa da Sede. Com o ecossistema local, já entra pelo login do Contas e pergunta à Comunidade de
+> verdade (veja "Rodar com o ecossistema local"). Produção ainda não.
 
 ## Como a pessoa chega (direção aprovada em 28/11/2026)
 
@@ -40,6 +40,51 @@ Abra no Chrome ou no Firefox (`*.localhost` dispensa HTTPS, então câmera e mic
 | `http://sede.localhost:8088/map-storage/` | lista de mapas (usuário e senha do `.env`) |
 
 Para testar com duas pessoas, abra uma segunda janela anônima e ande até perto do outro personagem.
+
+## Rodar com o ecossistema local (login de verdade + Comunidade de verdade)
+
+**Nada sobe para produção sem passar por aqui.** Usa o ecossistema de `~/ComandoImperial` (Keycloak,
+Contas e Comunidade; ver `dash_comandoimperial/docs/architecture/ambiente-sso-local.md`).
+
+```bash
+cd ~/ComandoImperial && ./eco.sh up && ./eco.sh semear        # Keycloak 8080, Contas 8000, Comunidade 8094
+cd ~/ComandoImperial/sede/contrib/sede
+ecossistema/criar-cliente-keycloak.sh                         # cliente OIDC `sede` + segredo no .env
+docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
+```
+
+- A ponte pergunta à Comunidade em `COMUNIDADE_API_URL` (padrão: a API do ecossistema,
+  `http://host.docker.internal:8094/api/v1`). Para testar uma branch, suba a API dela noutra porta
+  e aponte o `.env` para ela.
+- Na Comunidade: ligue a Sede em **Configurações da comunidade → Sede**. O "Entrar na sala" só
+  aparece com `COMUNIDADE_SEDE_URL=http://sede.localhost:8088` na API.
+- Contas de teste: `portal-aluno/docs/usuarios-de-teste.md`.
+
+**Conferido em 28/11/2026** (Linux, Chromium), os três casos de ponta a ponta:
+
+| Caso | Comunidade | Sede |
+|---|---|---|
+| ligada, pessoa com `usar_sede` | "Entrar na sala" aparece | entra sem pedir a senha de novo |
+| desligada | o botão some | "A Sede está desativada" |
+| membro sem `usar_sede` | o botão some | "Você não tem acesso à Sede" |
+
+⚠️ **O que só existe no ambiente local:**
+
+- **`localhost-sso`**: o navegador e o `play` têm de ver o Keycloak pelo mesmo endereço
+  (`http://localhost:8080`, que é o `iss` do token). Este vizinho repassa a 8080 de dentro do `play`
+  para o Keycloak da máquina. Em produção o emissor é HTTPS público e ele não existe.
+- **Recriou o `play`? O vizinho vai junto** (`depends_on … restart: true`). Se o login der 500 em
+  `/login-screen` com `ECONNREFUSED 127.0.0.1:8080`, é ele preso à rede antiga:
+  `docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d --force-recreate localhost-sso`.
+- **O Contas precisa aceitar a origem do site** que você usa (`CORS_ORIGINS`), e o cliente
+  `comunidade-frontend` do Keycloak precisa da porta nos `redirectUris`. As portas do ecossistema
+  (5176) já vêm liberadas.
+
+⚠️ **Na primeira visita a pessoa cai na Recepção, não na sala do canal.** O login do WorkAdventure
+devolve a pessoa sem o `#sala` (`AuthenticateController` faz `playUri + "?token="`, e o front tira o
+`#` antes de mandar ao login). A partir da segunda visita, cai direto na sala. Corrigir exige um
+ajuste no front do fork (`ConnectionManager.ts`: reaproveitar o `#` guardado em `lastRoomUrl`) e
+passar a usar uma imagem própria do `play`.
 
 ## As peças
 
@@ -121,11 +166,10 @@ Esta rota já existe na Comunidade (migração 00095, branch `claude/sede-na-com
 
 ## O que falta
 
-1. **Login pelo Contas (OIDC):** preencher `OPENID_*` no `.env` e ligar `LOGIN_OBRIGATORIO=true`.
-   Sem isso a pessoa entra anônima. Precisa de um cliente OIDC da Sede cadastrado no Contas.
-2. **Lado da Comunidade:** o interruptor "Sede" nas configurações da comunidade, a permissão por
-   pessoa, a rota `/comunidades/{slug}/sede/acesso` acima e o botão "Entrar na sala" no cabeçalho
-   do canal (proposta B).
+1. **Login pelo Contas (OIDC) em produção:** no local já funciona (veja acima). Em produção falta
+   cadastrar o cliente `sede` no Keycloak de produção, com o mapeador de audiência `portal-backend`.
+2. ~~**Lado da Comunidade**~~: feito (PR ciclanoio/comunidade-medico#731) e conferido de ponta a
+   ponta no ambiente local.
 3. **Presença de volta na Comunidade:** mostrar no canal quem está na sala. O WorkAdventure tem uma
    Room API (gRPC, porta 50051) para isso.
 4. **Produção:** parte web no Railway; TURN e LiveKit na Hostinger, porque o Railway não tem UDP. A
