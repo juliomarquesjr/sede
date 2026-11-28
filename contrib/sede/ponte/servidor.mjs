@@ -60,7 +60,7 @@ class FonteComunidade {
         if (r.status === 401 || r.status === 403) return { existe: true, nome: slug, sedeAtiva: true, podeUsar: false };
         if (!r.ok) throw new Error(`Comunidade respondeu ${r.status}`);
         const d = await r.json();
-        return { existe: true, nome: d.comunidade?.nome ?? slug, sedeAtiva: !!d.sedeAtiva, podeUsar: !!d.podeUsar, podeEditarMapa: !!d.podeEditarMapa };
+        return { existe: true, nome: d.comunidade?.nome ?? slug, sedeAtiva: !!d.sede_ativa, podeUsar: !!d.pode_usar, podeEditarMapa: !!d.pode_editar_mapa };
     }
 }
 

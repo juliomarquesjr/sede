@@ -104,17 +104,20 @@ Authorization: Bearer <token do Contas da pessoa>
 ```json
 {
   "comunidade": { "slug": "imperio-medico", "nome": "Império Médico" },
-  "sedeAtiva": true,
-  "podeUsar": true,
-  "podeEditarMapa": false
+  "sede_ativa": true,
+  "pode_usar": true,
+  "pode_editar_mapa": false,
+  "endereco": "https://sede.imperiomedico.com.br/@/imperio-medico/imperio-medico/sede"
 }
 ```
 
 - `404`: a comunidade não existe, ou a pessoa não é membro dela.
 - `401` ou `403`: tratado como "sem permissão".
-- `sedeAtiva`: o interruptor da comunidade (configuração de quem administra).
-- `podeUsar`: a permissão da pessoa (por exemplo, uma capacidade `usar_sede` dada por papel).
-- `podeEditarMapa`: libera o editor de mapa do WorkAdventure para essa pessoa.
+- `sede_ativa`: o interruptor da comunidade (configuração de quem administra).
+- `pode_usar`: a capacidade `usar_sede` da pessoa (permissão padrão para todos, cargo para só alguns).
+- `pode_editar_mapa`: libera o editor de mapa do WorkAdventure para essa pessoa (é `gerenciar_comunidade`).
+
+Esta rota já existe na Comunidade (migração 00095, branch `claude/sede-na-comunidade`).
 
 ## O que falta
 
