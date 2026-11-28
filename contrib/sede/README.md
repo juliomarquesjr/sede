@@ -35,7 +35,7 @@ Abra no Chrome ou no Firefox (`*.localhost` dispensa HTTPS, então câmera e mic
 | Endereço | O que mostra |
 |---|---|
 | `http://sede.localhost:8088/@/imperio-medico/imperio-medico/sede` | Sede ativa, todos podem usar |
-| `…/imperio-medico/imperio-medico/sede#tecnologia` | chega direto numa área (vale `diretoria`, `financeiro`, `cs`, `comercial`, `marketing`, `cafe`, `jogos`, `jardim` e as salas `hipocrates`, `galeno`, `vesalius`, `oswaldo`) |
+| `…/imperio-medico/imperio-medico/sede#tecnologia` | chega direto numa área (vale `diretoria`, `financeiro`, `cs`, `comercial`, `marketing`, `cafe`, `jogos`, `jardim`, `auditorio` e as salas `hipocrates` e `galeno`) |
 | `…/imperio-medico/mentoria-2027/sede` | comunidade com a Sede **desativada** |
 | `…/imperio-medico/residencia-clinica/sede` | Sede ativa, mas a pessoa **não tem permissão** |
 | `http://sede.localhost:8088/map-storage/` | lista de mapas (usuário e senha do `.env`) |
@@ -114,12 +114,16 @@ Tudo é desenhado por código, sem arte de terceiros, então não há licença d
 - **`mapa/pecas.mjs`**: o catálogo de pisos, paredes e móveis. Cada peça tem uma máscara por
   ladrilho: `x` bloqueia, `.` é livre (cadeira, tapete) e `a` fica por cima do personagem (copa de
   planta, topo de estante);
-- **`mapa/personagens.mjs`**: os 16 personagens da Império, no formato do WorkAdventure (96×128).
-  Saem em `ponte/marca/wokas/`, e a ponte os serve como a primeira coleção da escolha de personagem;
+- **`mapa/personagens.mjs`**: os 24 personagens da Império, no formato do WorkAdventure (96×128): a
+  equipe (jaleco, pijama cirúrgico, terno, moletom, headset…) e 8 **heróis originais** no estilo dos
+  filmes de super-herói (capa, máscara, emblema médico), sem copiar personagem de estúdio nenhum.
+  ⚠️ O quadro é fixo em 32×32 no código do WorkAdventure, então o detalhe mora dentro dele. Saem em
+  `ponte/marca/wokas/`, e a ponte os serve como a primeira coleção da escolha de personagem (a ponte
+  declara `api/woka/list` em `/api/capabilities`; sem isso o WorkAdventure usa a própria lista);
 - **`mapa/gerar.mjs`**: a planta (62×46). Seis departamentos com 100 lugares de trabalho (Diretoria 8,
-  Tecnologia 20, Financeiro 12, CS 20, Comercial 24, Marketing 16), quatro salas de reunião
-  (Hipócrates, Galeno, Vesalius e Oswaldo Cruz), Café, Jogos, Recepção (onde todo mundo chega) e
-  Jardim.
+  Tecnologia 20, Financeiro 12, CS 20, Comercial 24, Marketing 16), um **Auditório** com 84 poltronas,
+  palco, telão e púlpito, duas salas de reunião (Hipócrates e Galeno), Café, Jogos, Recepção (onde
+  todo mundo chega) e Jardim.
 
 A Sede é **da comunidade**, não do canal: a entrada é a recepção. Cada área também tem uma camada de
 entrada com o nome dela (`…/sede#tecnologia`), para links futuros.
@@ -132,6 +136,10 @@ Para mudar a planta, edite `gerar.mjs` e rode `mapa/enviar.sh` de novo.
 ⚠️ **As salas de reunião ainda não isolam o áudio.** A conversa abre por proximidade, e quem
 estiver colado no vidro do lado de fora pode entrar na roda. Para isolar, falta ligar o LiveKit
 na Sede.
+
+⚠️ **No auditório, o palco ainda não fala com a plateia inteira.** Isso é o "megafone" do
+WorkAdventure (`speakerMegaphone`/`listenerMegaphone`), que só existe nas áreas do editor de mapa
+(`.wam`), e não nas propriedades do Tiled que este gerador escreve.
 
 ### O `play` da Sede
 

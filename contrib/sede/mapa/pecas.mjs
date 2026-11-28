@@ -103,6 +103,22 @@ for (let v = 0; v < 2; v++) piso(`reuniao-${v}`, (t, x, y) => {
     t.ret(x, y, T, T, C("#5A5650"));
     for (let j = 1; j < T; j += 3) t.ret(x, y + j, T, 1, C(v ? "#625D56" : "#55514B"));
 });
+for (let v = 0; v < 2; v++) piso(`auditorio-${v}`, (t, x, y) => {
+    t.ret(x, y, T, T, C("#4A1C22"));
+    for (let j = 2; j < T; j += 4) t.ret(x, y + j, T, 1, C(v ? "#55222A" : "#52202A"));
+});
+for (let v = 0; v < 2; v++) piso(`palco-${v}`, (t, x, y) => {
+    t.ret(x, y, T, T, C("#9A6A3C"));
+    for (let k = 0; k < 4; k++) { t.ret(x, y + k * 8 + 7, T, 1, C("#6E4826")); t.ret(x + ((k * 13 + v * 9) % 30), y + k * 8, 1, 7, C("#7E5530")); }
+    t.ret(x, y + 1, T, 1, C("#FFFFFF", 22));
+});
+piso("palco-borda", (t, x, y) => {
+    t.ret(x, y, T, 22, C("#9A6A3C"));
+    for (let k = 0; k < 2; k++) t.ret(x, y + k * 8 + 7, T, 1, C("#6E4826"));
+    t.ret(x, y + 20, T, 3, C(COR.ouro));
+    t.ret(x, y + 23, T, 9, C("#3A2414"));
+    t.ret(x + 6, y + 27, 3, 2, C("#F0D58C", 160)); t.ret(x + 22, y + 27, 3, 2, C("#F0D58C", 160));
+});
 for (let v = 0; v < 2; v++) piso(`cafe-${v}`, (t, x, y) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) t.ret(x + i * 8, y + j * 8, 8, 8, C((i + j + v) % 2 ? "#EADFC8" : "#D8C4A0"));
     for (let k = 0; k < T; k += 8) { t.ret(x + k, y, 1, T, C("#B89D72", 70)); t.ret(x, y + k, T, 1, C("#B89D72", 70)); }
@@ -276,6 +292,40 @@ peca("mural-nps", 2, 1, "xx", (t, x, y) => {
     t.disco(x + 18, y + 16, 8, C("#6DB063")); t.disco(x + 18, y + 16, 5, C("#16222E")); t.ret(x + 17, y + 8, 2, 5, C("#16222E"));
     t.ret(x + 32, y + 10, 24, 3, C(COR.telaBrilho, 170)); t.ret(x + 32, y + 16, 18, 3, C("#8EE0D6", 170)); t.ret(x + 32, y + 22, 22, 2, C(COR.ouro));
 }, { camada: "parede" });
+
+/* Auditório */
+peca("telao", 7, 1, "xxxxxxx", (t, x, y) => {
+    const w = 7 * T;
+    t.caixa(x + 2, y + 1, w - 4, 30, C("#101820"), C(COR.ouroEsc));
+    t.ret(x + 6, y + 4, w - 12, 24, C("#1D2D3E"));
+    // o slide: a coroa da Império e um gráfico subindo
+    for (const dx of [20, 28, 36]) { t.ret(x + dx, y + 11, 6, 8, C(COR.ouro)); t.disco(x + dx + 3, y + 10, 2, C(COR.ouroClaro)); }
+    t.ret(x + 18, y + 19, 26, 2, C(COR.ouro));
+    t.ret(x + 56, y + 9, 70, 2, C(COR.telaBrilho, 200)); t.ret(x + 56, y + 14, 50, 2, C(COR.telaBrilho, 130)); t.ret(x + 56, y + 19, 60, 2, C(COR.telaBrilho, 130));
+    [6, 9, 8, 12, 15, 18].forEach((b, i) => t.ret(x + 150 + i * 9, y + 25 - b, 6, b, C(i === 5 ? COR.ouro : "#6DB063")));
+}, { camada: "parede" });
+peca("pulpito", 1, 1, "x", (t, x, y) => {
+    t.sombra(x + 4, y + 24, 24, 8);
+    t.ret(x + 6, y + 6, 20, 22, C(COR.madeiraEsc)); t.ret(x + 4, y + 4, 24, 5, C(COR.madeira)); t.ret(x + 4, y + 4, 24, 1, C(COR.madeiraClara));
+    for (const dx of [12, 15, 18]) { t.ret(x + dx, y + 15, 2, 4, C(COR.ouro)); }
+    t.ret(x + 11, y + 19, 10, 2, C(COR.ouro));
+    t.linha(x + 16, y + 4, x + 20, y - 2, C(COR.grafite)); t.disco(x + 20, y - 2, 1.5, C(COR.preto));
+});
+peca("caixa-de-som", 1, 2, "a x", (t, x, y) => {
+    t.sombra(x + 4, y + 56, 24, 7);
+    t.caixa(x + 5, y + 6, 22, 52, C("#232323"), C(COR.preto));
+    t.disco(x + 16, y + 18, 6, C("#3A3A3A")); t.disco(x + 16, y + 18, 3, C("#151515"));
+    t.disco(x + 16, y + 40, 8, C("#3A3A3A")); t.disco(x + 16, y + 40, 4, C("#151515"));
+    t.ret(x + 7, y + 8, 18, 1, C(COR.ouroEsc));
+});
+peca("poltrona-auditorio", 1, 1, ".", (t, x, y) => {
+    t.sombra(x + 4, y + 22, 24, 8);
+    t.ret(x + 4, y + 9, 3, 16, C("#3A1418")); t.ret(x + 25, y + 9, 3, 16, C("#3A1418"));
+    t.caixa(x + 7, y + 8, 18, 12, C("#9A2E36"), C("#4A1418"));
+    t.ret(x + 8, y + 9, 16, 2, C("#B8434C"));
+    t.caixa(x + 6, y + 19, 20, 8, C("#7A222A"), C("#3A1418"));
+    t.ret(x + 7, y + 20, 18, 1, C(COR.ouroEsc));
+});
 
 /* Estantes e arquivos */
 peca("estante", 2, 2, "aa xx", (t, x, y) => {

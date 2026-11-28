@@ -62,5 +62,37 @@
   {
     "id": "imperio-camiseta",
     "nome": "Camiseta Império"
+  },
+  {
+    "id": "heroi-capita-plantao",
+    "nome": "Capitã Plantão"
+  },
+  {
+    "id": "heroi-doutor-pulso",
+    "nome": "Doutor Pulso"
+  },
+  {
+    "id": "heroi-vigia-madrugada",
+    "nome": "Vigia da Madrugada"
+  },
+  {
+    "id": "heroi-mulher-estetoscopio",
+    "nome": "Mulher Estetoscópio"
+  },
+  {
+    "id": "heroi-raio-residente",
+    "nome": "Raio Residente"
+  },
+  {
+    "id": "heroi-guardiao-imperio",
+    "nome": "Guardião do Império"
+  },
+  {
+    "id": "heroi-doutora-vacina",
+    "nome": "Doutora Vacina"
+  },
+  {
+    "id": "heroi-bisturi-veloz",
+    "nome": "Bisturi Veloz"
   }
 ]

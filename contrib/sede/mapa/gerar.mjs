@@ -34,8 +34,7 @@ const AREAS = {
     diretoria: { x0: 1, y0: 2, x1: 15, y1: 12, nome: "Diretoria", piso: "carpete-diretoria", depto: "diretoria" },
     hipocrates: { x0: 17, y0: 2, x1: 23, y1: 12, nome: "Sala Hipócrates", piso: "reuniao", reuniao: true },
     galeno: { x0: 25, y0: 2, x1: 31, y1: 12, nome: "Sala Galeno", piso: "reuniao", reuniao: true },
-    vesalius: { x0: 33, y0: 2, x1: 39, y1: 12, nome: "Sala Vesalius", piso: "reuniao", reuniao: true },
-    oswaldo: { x0: 41, y0: 2, x1: 47, y1: 12, nome: "Sala Oswaldo Cruz", piso: "reuniao", reuniao: true },
+    auditorio: { x0: 33, y0: 2, x1: 47, y1: 12, nome: "Auditório", piso: "auditorio", auditorio: true },
     marketing: { x0: 49, y0: 2, x1: 60, y1: 12, nome: "Marketing", piso: "carpete-marketing", depto: "marketing" },
     corredorNorte: { x0: 1, y0: 14, x1: 60, y1: 15, nome: "Corredor", piso: "pedra", corredor: true },
     tecnologia: { x0: 1, y0: 17, x1: 17, y1: 29, nome: "Tecnologia", piso: "carpete-tecnologia", depto: "tecnologia" },
@@ -52,7 +51,7 @@ const AREAS = {
 };
 // Portas: aberturas nas paredes (viram chão de pedra).
 const PORTAS = [
-    [7, 13], [8, 13], [20, 13], [28, 13], [36, 13], [44, 13], [54, 13], [55, 13],                // norte → corredor
+    [7, 13], [8, 13], [20, 13], [28, 13], [33, 13], [40, 13], [47, 13], [54, 13], [55, 13],      // norte → corredor
     [9, 16], [10, 16], [29, 16], [30, 16], [36, 16], [37, 16], [51, 16], [52, 16],               // corredor → meio
     [18, 22], [18, 23], [21, 22], [21, 23], [41, 22], [41, 23], [44, 22], [44, 23],              // laterais → passagens
     [9, 30], [10, 30], [25, 30], [26, 30], [27, 30], [36, 30], [37, 30], [51, 30], [52, 30],     // meio → corredor sul
@@ -98,8 +97,8 @@ ilha("diretoria", 2, 6); ilha("diretoria", 5, 6);
 por("tapete", 10, 7); por("poltrona", 10, 7); por("poltrona", 12, 7); por("mesa-centro", 10, 8); por("sofa-ouro", 10, 9);
 por("planta", 15, 4); por("planta", 1, 10); por("planta", 15, 10); por("arquivo", 8, 11); por("arquivo", 9, 11);
 
-// --- As 4 salas de reunião ---
-for (const k of ["hipocrates", "galeno", "vesalius", "oswaldo"]) {
+// --- As 2 salas de reunião ---
+for (const k of ["hipocrates", "galeno"]) {
     const a = AREAS[k], x = a.x0;
     const nome = a.nome.replace("Sala ", "").toUpperCase();
     const larg = Math.ceil((nome.length * 6 - 1 + 14) / T);
@@ -111,6 +110,15 @@ for (const k of ["hipocrates", "galeno", "vesalius", "oswaldo"]) {
     por("sofa-verde", x + 1, 11); por("lixeira", x + 6, 11);
 }
 
+// --- Auditório (84 poltronas viradas para o palco, telão e púlpito) ---
+// Pedido do Julio (28/11/2026): duas salas de reunião viraram um auditório "para um número grande
+// de pessoas". Corredores nas laterais e no meio (x 33, 40 e 47), alinhados com as três portas.
+letreiroDe("AUDITÓRIO", "#F0D58C", 35, 13);
+por("telao", 36, 1);
+por("caixa-de-som", 34, 2); por("caixa-de-som", 46, 2);
+por("pulpito", 40, 3); por("planta", 35, 2); por("planta", 45, 2);
+for (let y = 6; y <= 12; y++) for (let x = 34; x <= 46; x++) if (x !== 40) por("poltrona-auditorio", x, y);
+
 // --- Marketing ---
 letreiroDe("MARKETING", DEPTO.marketing.letreiro, 49, 1);
 por("mural-ideias", 53, 1); por("quadro-branco", 55, 1); por("relogio", 58, 1);
@@ -120,7 +128,7 @@ por("tapete", 56, 8); por("pufe-ouro", 56, 8); por("pufe-vinho", 58, 8); por("me
 por("planta", 60, 6); por("planta", 60, 10);
 
 // --- Corredores: plantas, bebedouro, quadros ---
-for (const x of [3, 12, 24, 32, 40, 48, 58]) por("quadro-arte", x, 13);
+for (const x of [3, 12, 24, 32, 48, 58]) por("quadro-arte", x, 13);
 por("planta", 1, 14); por("planta", 60, 14); por("bebedouro", 16, 14); por("planta-pequena", 46, 15);
 for (const x of [3, 14, 33, 47, 57]) por("quadro-arte", x, 30);
 por("planta", 1, 31); por("planta", 60, 31); por("bebedouro", 30, 31); por("impressora", 13, 32);
@@ -237,6 +245,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         else if (nome === "pedra") nome = `pedra-${(x + y) % 2}`;
         else nome = `${nome}-${variante(x, y, 2)}`;
         if (k === "jardim" && x >= 56 && y >= 40) nome = `deck-${(x + y) % 2}`;
+        if (k === "auditorio" && y <= 4 && x >= 35 && x <= 45) nome = y === 4 ? "palco-borda" : `palco-${(x + y) % 2}`;
         if (k === "jardim" && (x === 53 || x === 54) && y <= 36) nome = "caminho";
         L.chao[i] = gid(ID.get(`piso:${nome}`));
     } else if (porta.has(`${x},${y}`)) {
@@ -266,7 +275,7 @@ const ENTRADAS_DE_AREA = {
     recepcao: [[38, 42], [39, 42]], diretoria: [[7, 12], [8, 12]], tecnologia: [[9, 17], [10, 17]], financeiro: [[6, 34], [7, 34]],
     cs: [[24, 34], [25, 34]], comercial: [[51, 17], [52, 17]], marketing: [[54, 12], [55, 12]], cafe: [[29, 18], [26, 25]],
     jogos: [[36, 22], [37, 22]], jardim: [[52, 35], [53, 35]],
-    hipocrates: [[20, 10]], galeno: [[28, 10]], vesalius: [[36, 10]], oswaldo: [[44, 10]]
+    hipocrates: [[20, 10]], galeno: [[28, 10]], auditorio: [[40, 11], [40, 12]]
 };
 
 /* ==================== SAÍDA: o mapa do WorkAdventure ==================== */
@@ -289,6 +298,7 @@ for (const [k, a] of Object.entries(AREAS)) {
     if (a.corredor) continue;
     const props = [{ name: "area", type: "string", value: k }];
     if (a.depto) props.push({ name: "departamento", type: "string", value: a.depto });
+    if (a.auditorio) props.push({ name: "focusable", type: "bool", value: true }, { name: "zoom_margin", type: "float", value: 0.1 });
     if (a.reuniao) props.push({ name: "focusable", type: "bool", value: true }, { name: "zoom_margin", type: "float", value: 0.4 }, { name: "salaDeReuniao", type: "bool", value: true });
     objetos.push({ id: proxObj++, name: a.nome, type: "area", class: "area", visible: true, rotation: 0, x: a.x0 * T, y: a.y0 * T, width: (a.x1 - a.x0 + 1) * T, height: (a.y1 - a.y0 + 1) * T, properties: props });
 }
@@ -365,8 +375,10 @@ colocados.forEach(({ peca, x, y }, k) => {
         else pessoa(x + lado, y + 1, 3, q);
     }
 });
-// uma reunião acontecendo, gente no café, nos jogos, na recepção e no jardim
+// uma palestra no auditório, uma reunião acontecendo, gente no café, nos jogos, na recepção e no jardim
 for (let i = 1; i <= 4; i++) { pessoa(AREAS.galeno.x0 + i, 5, 0, ids[(i * 3) % ids.length]); if (i % 2) pessoa(AREAS.galeno.x0 + i, 8, 3, ids[(i * 7) % ids.length]); }
+pessoa(40, 2, 0, "imperio-diretor");
+for (const [x, y] of [[35, 6], [36, 6], [38, 6], [42, 6], [43, 6], [45, 6], [34, 7], [37, 7], [39, 7], [41, 7], [44, 7], [36, 8], [38, 8], [43, 8], [46, 8], [35, 9], [41, 9], [42, 9], [37, 10], [44, 10], [39, 11]]) pessoa(x, y, 3);
 pessoa(22, 20, 2, "imperio-medica-jaleco"); pessoa(24, 20, 1, "imperio-cirurgia-verde"); pessoa(26, 19, 3, "imperio-camiseta");
 pessoa(36, 21, 1, "imperio-dev"); pessoa(32, 20, 2, "imperio-cirurgia-azul"); pessoa(38, 22, 3, "imperio-comercial");
 pessoa(38, 41, 3, "imperio-medico-jaleco"); pessoa(39, 37, 0, "imperio-cs");
@@ -377,15 +389,15 @@ for (const g of gente) previa.colar(folhas[g.quem], g.x * T, g.y * T - 10, 32, g
 pintar(L.acima);
 writeFileSync(join(DIST, "previa-mapa.png"), png(previa));
 
-// galeria de personagens: cada um parado de frente, em escala 3×
-const ESC = 3, cel = 40;
-const galeria = new Tela(8 * cel * ESC, Math.ceil(PERSONAGENS.length / 8) * cel * ESC);
+// galeria de personagens: cada um de frente, de lado e de costas, em escala 3×
+const ESC = 3, celW = 3 * 30 + 6, celH = 36, POR_LINHA = 6;
+const galeria = new Tela(POR_LINHA * celW * ESC, Math.ceil(PERSONAGENS.length / POR_LINHA) * celH * ESC);
 PERSONAGENS.forEach((p, k) => {
-    const peq = new Tela(cel, cel);
-    peq.colar(folhas[p.id], 4, 4, 32, 0, 32, 32);
-    const gx = (k % 8) * cel * ESC, gy = Math.floor(k / 8) * cel * ESC;
-    for (let j = 0; j < cel; j++) for (let i = 0; i < cel; i++) {
-        const q = (j * cel + i) * 4;
+    const peq = new Tela(celW, celH);
+    [[0, 0], [2, 1], [3, 2]].forEach(([dir, pos]) => peq.colar(folhas[p.id], 3 + pos * 30, 2, 32, dir * 32, 32, 32));
+    const gx = (k % POR_LINHA) * celW * ESC, gy = Math.floor(k / POR_LINHA) * celH * ESC;
+    for (let j = 0; j < celH; j++) for (let i = 0; i < celW; i++) {
+        const q = (j * celW + i) * 4;
         if (peq.px[q + 3]) galeria.ret(gx + i * ESC, gy + j * ESC, ESC, ESC, [peq.px[q], peq.px[q + 1], peq.px[q + 2], peq.px[q + 3]]);
     }
 });
@@ -395,7 +407,8 @@ writeFileSync(join(DIST, "previa-personagens.png"), png(galeria));
 const postosPorDepto = colocados.filter(c => c.peca.nome.startsWith("posto-")).reduce((s, c) => { const d = c.peca.nome.split("-").pop(); s[d] = (s[d] ?? 0) + 2; return s; }, {});
 writeFileSync(join(DIST, "planta.json"), JSON.stringify({
     largura: W, altura: H, ladrilho: T,
-    areas: Object.entries(AREAS).filter(([, a]) => !a.corredor).map(([id, a]) => ({ id, nome: a.nome, x: a.x0, y: a.y0, w: a.x1 - a.x0 + 1, h: a.y1 - a.y0 + 1, depto: a.depto ?? null, reuniao: !!a.reuniao })),
+    areas: Object.entries(AREAS).filter(([, a]) => !a.corredor).map(([id, a]) => ({ id, nome: a.nome, x: a.x0, y: a.y0, w: a.x1 - a.x0 + 1, h: a.y1 - a.y0 + 1, depto: a.depto ?? null, reuniao: !!a.reuniao, auditorio: !!a.auditorio })),
+    poltronasDoAuditorio: colocados.filter(c => c.peca.nome === "poltrona-auditorio").length,
     postos: postosPorDepto, pecas: colocados.length, ladrilhos: LADRILHOS.length,
     personagens: PERSONAGENS.map(({ id, nome }) => ({ id, nome }))
 }, null, 2));
