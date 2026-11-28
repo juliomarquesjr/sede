@@ -164,19 +164,29 @@ só duas pessoas, suba o `back` com `MAX_USERS_FOR_WEBRTC=1`.
 - **Por que não no código-fonte:** o resto do repositório fica igual ao WorkAdventure, para trazer
   versões novas sem conflito. Recompilar o `play` também pede muita memória (o Dockerfile oficial
   reserva 16 GB).
-- **Cada correção tem de casar exatamente uma vez, ou o `docker build` falha** e diz qual refazer.
+- **Cada correção tem de casar o número certo de vezes, ou o `docker build` falha** e diz qual refazer.
   Ao trocar a `VERSION`, rode o build: se passar, as correções continuam valendo.
-- **O arquivo corrigido ganha um nome novo (`-sede.js`), e o antigo fica, também corrigido.** Os
-  arquivos do front vão com cache "imutável" de 1 ano. Quem nunca visitou recebe a versão nova.
-  Quem já tinha o `main` antigo em cache pede o nome antigo, e sem ele a Sede quebraria com 404.
+- **O arquivo corrigido ganha um nome novo (`-sede-<digital>.js`), e o antigo fica, também
+  corrigido.** Os arquivos do front vão com cache "imutável" de 1 ano. A digital é a do próprio
+  `corrigir.mjs`: mudou uma correção, mudam os nomes, e o navegador busca de novo. Quem aponta para
+  um arquivo renomeado também ganha nome novo (em cascata), senão a cópia velha dele, guardada no
+  navegador, seguiria apontando para o arquivo velho. Quem tinha o `main` antigo em cache pede o
+  nome antigo, e sem ele a Sede quebraria com 404.
 
 Correções hoje:
 
 1. **Primeira visita vai para o `#sala`:** na volta do login, devolve o `#` que tinha sido guardado
    em `lastRoomUrl` logo antes do redirecionamento.
+2. **Marca:** "Sede" no lugar de "WorkAdventure" nos textos da tela, em todos os idiomas ("Instalar
+   o app Sede"). Em português, acerta o artigo ("a Sede", "na Sede") e duas concordâncias. Ficam de
+   propósito os textos do editor de mapa e da API de scripts, que a pessoa comum não vê. O
+   "Powered by WorkAdventure" fica escondido pela ponte (`showPoweredBy: false`).
+3. **Título da janela que se destaca** (o vídeo fora da aba): "Sede".
 
-⚠️ **Testando de novo no mesmo navegador?** O cache imutável faz o navegador continuar com o front
-antigo. Use uma janela anônima, ou limpe o cache do site.
+O título da aba, o nome e o ícone do app instalado (`/manifest.json`) e a imagem de compartilhamento
+vêm da ponte, nas `metatags` do `/api/map`. Os ícones em PNG (`ponte/marca/icone-*.png`) são o
+`porta.svg` em PNG, porque o navegador exige PNG no ícone do app. O `play` guarda o `/api/map` de
+cada endereço por um tempo: depois de mudar as `metatags`, o título velho pode durar alguns minutos.
 
 ### A ponte: ativar por comunidade e permissão por pessoa
 

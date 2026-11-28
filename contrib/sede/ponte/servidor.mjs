@@ -128,9 +128,17 @@ function detalhesDoMapa(s, c) {
         backgroundColor: "#1D1810",
         legals: null,
         metatags: {
-            title: titulo, author: "Império Médico", provider: "Império Médico", description: `Escritório virtual da comunidade ${c.nome}.`,
+            // "Sede" puro: é o nome da aba e do app instalado. A página chega sem o token da pessoa, e aí a
+            // ponte só conhece o slug (feio no título); o nome de verdade da comunidade fica no roomName.
+            title: "Sede", author: "Império Médico", provider: "Império Médico", description: "Escritório virtual da comunidade, na Comunidade Médica.",
+            cardImage: `${MARCA}/icone-512.png`,
             appName: "Sede", shortAppName: "Sede", themeColor: "#1D1810",
-            favIcons: [{ rel: "icon", sizes: "any", src: `${MARCA}/porta.svg` }]
+            favIcons: [{ rel: "icon", sizes: "any", src: `${MARCA}/porta.svg` }],
+            // o ícone do app instalado (o navegador pede PNG); sem isto, o ícone seria o do WorkAdventure
+            manifestIcons: [
+                { src: `${MARCA}/icone-512.png`, sizes: "512x512", type: "image/png" },
+                { src: `${MARCA}/icone-192.png`, sizes: "192x192", type: "image/png" }
+            ]
         },
         thirdParty: null
     };
@@ -151,6 +159,8 @@ function companheiro(id) {
 const json = (res, status, corpo) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(corpo)); };
 const LOGO = readFileSync(new URL("./marca/logo.svg", import.meta.url));
 const PORTA_SVG = readFileSync(new URL("./marca/porta.svg", import.meta.url));
+// icone-*.png = porta.svg em PNG (o navegador exige PNG no ícone do app instalado)
+const ICONES = new Map([192, 512].map(n => [`/sede-marca/icone-${n}.png`, readFileSync(new URL(`./marca/icone-${n}.png`, import.meta.url))]));
 
 createServer(async (req, res) => {
     const url = new URL(req.url, "http://ponte");
@@ -160,6 +170,10 @@ createServer(async (req, res) => {
         if (url.pathname === "/sede-marca/logo.svg" || url.pathname === "/sede-marca/porta.svg") {
             res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" });
             return res.end(url.pathname.endsWith("logo.svg") ? LOGO : PORTA_SVG);
+        }
+        if (ICONES.has(url.pathname)) {
+            res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+            return res.end(ICONES.get(url.pathname));
         }
         const woka = /^\/sede-marca\/wokas\/([a-z0-9-]+)\.png$/.exec(url.pathname);
         if (woka && WOKA_PNG.has(woka[1])) {
