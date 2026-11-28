@@ -1,0 +1,5 @@
+{
+  "imperio-medico": { "nome": "Império Médico", "sedeAtiva": true, "quemPode": "todos", "admins": [] },
+  "residencia-clinica": { "nome": "Residência Clínica", "sedeAtiva": true, "quemPode": "lista", "pessoas": ["alguem@exemplo.com.br"], "admins": [] },
+  "mentoria-2027": { "nome": "Mentoria 2027", "sedeAtiva": false, "quemPode": "todos", "admins": [] }
+}

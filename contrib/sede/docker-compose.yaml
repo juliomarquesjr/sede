@@ -1,0 +1,173 @@
+# Sede — piloto local.
+#
+# Baseado em contrib/docker/docker-compose.prod.yaml (o caminho oficial do WorkAdventure), com três diferenças
+# de propósito, e só três:
+#   1. HTTP numa porta só (SEDE_PORTA, padrão 8088), sem certificado: é para rodar na máquina. `*.localhost`
+#      conta como origem segura no navegador, então câmera e microfone funcionam mesmo sem HTTPS.
+#   2. O Traefik escuta DENTRO do container na mesma porta de fora e atende pelo nome SEDE_DOMINIO também
+#      na rede interna (alias). Assim o mesmo endereço vale para o navegador e para os serviços entre si.
+#   3. Sem o serviço de ícones (só serve para sites embutidos) e sem as variáveis de terceiros (Klaxoon,
+#      Google, Sentry...).
+#
+# Produção vai seguir o compose oficial, com HTTPS e domínio de verdade.
+
+name: sede
+
+services:
+  proxy:
+    image: traefik:v3.6.1
+    command:
+      - --log.level=WARN
+      - --providers.docker
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=sede_default
+      - --entryPoints.web.address=:${SEDE_PORTA}
+    ports:
+      - "${SEDE_PORTA}:${SEDE_PORTA}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      default:
+        aliases:
+          - ${SEDE_DOMINIO}
+    restart: unless-stopped
+
+  play:
+    image: thecodingmachine/workadventure-play:${VERSION}
+    environment:
+      - SECRET_KEY
+      - PUSHER_URL=http://${SEDE_DOMINIO}:${SEDE_PORTA}/
+      - FRONT_URL=/
+      - ICON_URL=
+      - API_URL=back:50051
+      - INTERNAL_MAP_STORAGE_URL=http://map-storage:3000
+      - PUBLIC_MAP_STORAGE_URL=http://${SEDE_DOMINIO}:${SEDE_PORTA}/map-storage
+      - START_ROOM_URL
+      - ADMIN_API_URL
+      - ADMIN_API_TOKEN
+      - MAP_STORAGE_API_TOKEN=${SECRET_KEY}
+      - REDIS_HOST=redis
+      - ENABLE_MAP_EDITOR
+      - MAP_EDITOR_ALLOW_ALL_USERS
+      - MAP_EDITOR_ALLOWED_USERS
+      - DISABLE_ANONYMOUS
+      - MAX_PER_GROUP
+      - MAX_USERNAME_LENGTH
+      - ENABLE_CHAT
+      - ENABLE_CHAT_UPLOAD
+      - ENABLE_CHAT_ONLINE_LIST
+      - ENABLE_CHAT_DISCONNECTED_LIST
+      - ENABLE_TUTORIAL
+      - FALLBACK_LOCALE
+      - TURN_SERVER
+      - TURN_STATIC_AUTH_SECRET
+      - STUN_SERVER
+      - LIVEKIT_API_KEY
+      - LIVEKIT_API_SECRET
+      - OPENID_CLIENT_ID
+      - OPENID_CLIENT_SECRET
+      - OPENID_CLIENT_ISSUER
+      - OPENID_SCOPE
+      - OPENID_PROMPT=login
+      - OPENID_WOKA_NAME_POLICY
+      - OPENID_USERNAME_CLAIM
+      - ROOM_API_PORT=50051
+      - ROOM_API_SECRET_KEY=${SECRET_KEY}
+      - GRPC_VERBOSITY=ERROR
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.play.rule: "Host(`${SEDE_DOMINIO}`)"
+      traefik.http.routers.play.entryPoints: "web"
+      traefik.http.routers.play.service: "play"
+      traefik.http.services.play.loadbalancer.server.port: "3000"
+      traefik.http.routers.play-ws.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/ws/`)"
+      traefik.http.routers.play-ws.entryPoints: "web"
+      traefik.http.routers.play-ws.service: "play-ws"
+      traefik.http.services.play-ws.loadbalancer.server.port: "3001"
+    restart: unless-stopped
+
+  back:
+    image: thecodingmachine/workadventure-back:${VERSION}
+    environment:
+      - SECRET_KEY
+      - PLAY_URL=http://${SEDE_DOMINIO}:${SEDE_PORTA}
+      - ADMIN_API_URL
+      - ADMIN_API_TOKEN
+      - ENABLE_MAP_EDITOR
+      - MAX_PER_GROUP
+      - STORE_VARIABLES_FOR_LOCAL_MAPS=true
+      - REDIS_HOST=redis
+      - MAP_STORAGE_URL=map-storage:50053
+      - INTERNAL_MAP_STORAGE_URL=http://map-storage:3000
+      - PUBLIC_MAP_STORAGE_URL=http://${SEDE_DOMINIO}:${SEDE_PORTA}/map-storage
+      - ENABLE_CHAT
+      - ENABLE_CHAT_UPLOAD
+      - TURN_SERVER
+      - STUN_SERVER
+      - LIVEKIT_HOST
+      - LIVEKIT_API_KEY
+      - LIVEKIT_API_SECRET
+    labels:
+      traefik.enable: "true"
+      traefik.http.middlewares.sede-tira-api.stripprefix.prefixes: "/api"
+      traefik.http.routers.back.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/api`)"
+      traefik.http.routers.back.middlewares: "sede-tira-api@docker"
+      traefik.http.routers.back.entryPoints: "web"
+      traefik.http.services.back.loadbalancer.server.port: "8080"
+    restart: unless-stopped
+
+  redis:
+    image: redis:6
+    volumes:
+      - redis:/data
+    restart: unless-stopped
+
+  map-storage:
+    image: thecodingmachine/workadventure-map-storage:${VERSION}
+    environment:
+      API_URL: back:50051
+      SECRET_KEY: ${SECRET_KEY}
+      PATH_PREFIX: "/map-storage"
+      ENABLE_BEARER_AUTHENTICATION: "true"
+      AUTHENTICATION_TOKEN: ${MAPAS_TOKEN}
+      ENABLE_BASIC_AUTHENTICATION: "true"
+      AUTHENTICATION_USER: ${MAPAS_USUARIO}
+      AUTHENTICATION_PASSWORD: ${MAPAS_SENHA}
+      MAP_STORAGE_API_TOKEN: ${SECRET_KEY}
+      PUSHER_URL: "http://${SEDE_DOMINIO}:${SEDE_PORTA}/"
+      ENTITY_COLLECTION_URLS: "http://${SEDE_DOMINIO}:${SEDE_PORTA}/collections/FurnitureCollection.json,http://${SEDE_DOMINIO}:${SEDE_PORTA}/collections/OfficeCollection.json"
+    volumes:
+      - mapas:/maps
+    labels:
+      traefik.enable: "true"
+      traefik.http.middlewares.sede-tira-mapas.stripprefix.prefixes: "/map-storage"
+      traefik.http.routers.map-storage.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/map-storage`)"
+      traefik.http.routers.map-storage.middlewares: "sede-tira-mapas@docker"
+      traefik.http.routers.map-storage.entryPoints: "web"
+      traefik.http.services.map-storage.loadbalancer.server.port: "3000"
+    restart: unless-stopped
+
+  # O porteiro (Admin API): a cada entrada, o WorkAdventure pergunta aqui se a Sede está ativa na
+  # comunidade e se a pessoa pode usar. Só entra em uso com ADMIN_API_URL=http://ponte:8090 no .env.
+  ponte:
+    build: ./ponte
+    environment:
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN}
+      SEDE_URL: "http://${SEDE_DOMINIO}:${SEDE_PORTA}"
+      SEDE_ORG: imperio-medico
+      COMUNIDADE_API_URL: ${COMUNIDADE_API_URL:-}
+      LOGIN_OBRIGATORIO: ${LOGIN_OBRIGATORIO:-false}
+    volumes:
+      - ./ponte/comunidades.exemplo.json:/config/comunidades.json:ro
+      - ../../play/src/pusher/data/woka.json:/dados/woka.json:ro
+      - ../../play/src/pusher/data/companions.json:/dados/companions.json:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.ponte-marca.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/sede-marca/`)"
+      traefik.http.routers.ponte-marca.entryPoints: "web"
+      traefik.http.services.ponte.loadbalancer.server.port: "8090"
+    restart: unless-stopped
+
+volumes:
+  redis:
+  mapas:
