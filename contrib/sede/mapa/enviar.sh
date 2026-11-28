@@ -7,7 +7,7 @@ set -a; source ../.env; set +a
 
 node gerar.mjs
 rm -f dist/sede.zip
-(cd dist && zip -q sede.zip sede.tmj sede-tiles.png)
+(cd dist && zip -q sede.zip sede.tmj sede.wam sede-tiles.png)
 
 # Fala com o proxy pelo endereço local, dizendo o nome da Sede no cabeçalho Host: o map-storage
 # guarda os mapas separados por domínio, e o domínio tem de ser o mesmo que o navegador usa.

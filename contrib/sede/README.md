@@ -97,7 +97,7 @@ contrib/sede/
 ├── play/                 a imagem do play: a oficial + as nossas correções no front (corrigir.mjs)
 ├── .env.exemplo          variáveis; o .env de verdade fica fora do git
 ├── mapa/
-│   ├── gerar.mjs         desenha os ladrilhos e monta o mapa (formato Tiled) a partir da planta
+│   ├── gerar.mjs         desenha os ladrilhos e monta o mapa (formato Tiled) e as áreas de áudio (.wam)
 │   └── enviar.sh         gera e envia o mapa ao map-storage
 └── ponte/                o porteiro (Admin API do WorkAdventure)
     ├── servidor.mjs
@@ -133,13 +133,28 @@ O gerador também desenha `dist/previa-mapa.png`, o mapa inteiro montado com gen
 
 Para mudar a planta, edite `gerar.mjs` e rode `mapa/enviar.sh` de novo.
 
-⚠️ **As salas de reunião ainda não isolam o áudio.** A conversa abre por proximidade, e quem
-estiver colado no vidro do lado de fora pode entrar na roda. Para isolar, falta ligar o LiveKit
-na Sede.
+### O áudio: salas de reunião e auditório
 
-⚠️ **No auditório, o palco ainda não fala com a plateia inteira.** Isso é o "megafone" do
-WorkAdventure (`speakerMegaphone`/`listenerMegaphone`), que só existe nas áreas do editor de mapa
-(`.wam`), e não nas propriedades do Tiled que este gerador escreve.
+Fora das salas, a conversa abre por proximidade (a "roda"), e a roda não enxerga parede. Por isso o
+gerador também escreve **`dist/sede.wam`**: as áreas no formato do editor de mapa do WorkAdventure,
+o único que tem áudio por área. Ele sobe no mesmo zip e **substitui** o `.wam` do map-storage. O que
+alguém mudar pelo editor dentro da Sede se perde no próximo `enviar.sh`, então mude no gerador.
+
+- **Salas Hipócrates e Galeno** (`livekitRoomProperty`): quem entra fala só com quem está dentro, e
+  a roda de proximidade fecha. Quem está na porta ou colado no vidro não ouve nada.
+- **Auditório** (megafone): quem pisa no **palco** (`speakerMegaphone`, o tablado do púlpito) é
+  ouvido e visto pela **plateia** inteira (`listenerMegaphone`, das poltronas até as portas). A
+  plateia não fala, mas pode levantar a mão e usar o chat "Auditório".
+
+Até `MAX_USERS_FOR_WEBRTC` pessoas (padrão 4), o áudio vai direto de navegador a navegador. Acima
+disso, vai pelo **LiveKit**. Na máquina, o LiveKit é o serviço `livekit` do compose:
+
+- o sinal passa pelo Traefik em `http://livekit.sede.localhost:8088`, o mesmo endereço para o
+  navegador e para o `back`;
+- a mídia passa pelas portas 7891/TCP e 7892/UDP, fora das 788x do LiveKit das videochamadas.
+
+Em produção, `LIVEKIT_HOST` aponta para o LiveKit da Hostinger. Para provar o caminho do LiveKit com
+só duas pessoas, suba o `back` com `MAX_USERS_FOR_WEBRTC=1`.
 
 ### O `play` da Sede
 

@@ -8,6 +8,7 @@
 //
 // Este script gera TUDO a partir do mesmo desenho, para o que se aprova ser o que sobe:
 //   dist/sede.tmj, dist/sede-tiles.png     o mapa (formato Tiled) e os ladrilhos, para o WorkAdventure
+//   dist/sede.wam                          as áreas de áudio: salas de reunião e palco/plateia do auditório
 //   dist/wokas/*.png, dist/wokas.json      os personagens próprios
 //   dist/previa-mapa.png                   o mapa inteiro montado, com gente sentada (para o artefato)
 //   dist/previa-personagens.png            a galeria de personagens
@@ -16,6 +17,7 @@
 // Uso:  node contrib/sede/mapa/gerar.mjs
 
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
 // os personagens também vão para a ponte (versionados): é ela que os serve à Sede
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -336,6 +338,69 @@ const mapa = {
     }]
 };
 writeFileSync(join(DIST, "sede.tmj"), JSON.stringify(mapa));
+
+/* ==================== SAÍDA: as áreas de áudio (sede.wam) ==================== */
+// O áudio que respeita parede só existe nas áreas do formato do editor de mapa do WorkAdventure
+// (WAM), e não nas do Tiled. Por isso o gerador também escreve o sede.wam, que sobe junto e
+// SUBSTITUI o que estiver no map-storage. O que alguém mudar pelo editor dentro da Sede se perde
+// no próximo envio: mude aqui.
+//   - Salas de reunião: "livekitRoomProperty". Quem entra fala só com quem está dentro, e a roda
+//     de proximidade fecha. Até MAX_USERS_FOR_WEBRTC pessoas vai de navegador a navegador; acima
+//     disso, pelo LiveKit.
+//   - Auditório: megafone. Quem sobe no PALCO ("speakerMegaphone") é ouvido e visto por toda a
+//     PLATEIA ("listenerMegaphone"). A plateia não fala, mas pode levantar a mão e usar o chat.
+// Ids fixos (derivados do nome), para o mesmo mapa gerar o mesmo arquivo.
+const idFixo = nome => {
+    const h = createHash("sha1").update(`sede:${nome}`).digest("hex");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+const retPx = (x0, y0, x1, y1) => ({ x: x0 * T, y: y0 * T, width: (x1 - x0 + 1) * T, height: (y1 - y0 + 1) * T });
+const areasWam = [];
+for (const k of ["hipocrates", "galeno"]) {
+    const a = AREAS[k];
+    areasWam.push({
+        id: idFixo(`area:${k}`), name: a.nome, visible: true, ...retPx(a.x0, a.y0, a.x1, a.y1),
+        properties: [
+            {
+                id: idFixo(`prop:${k}:sala`), type: "livekitRoomProperty", roomName: `sede-${k}`,
+                livekitRoomConfig: { startWithAudioMuted: false, startWithVideoMuted: false, disableChat: false, raiseHandEnabled: true }
+            },
+            { id: idFixo(`prop:${k}:descricao`), type: "areaDescriptionProperties", description: `${a.nome}: o áudio fica dentro da sala.`, searchable: true }
+        ]
+    });
+}
+// o palco é o tablado (x 35–45, y 2–4); a plateia, das poltronas até as portas (y 5–12)
+const PALCO = { x0: 35, y0: 2, x1: 45, y1: 4 }, PLATEIA = { x0: 33, y0: 5, x1: 47, y1: 12 };
+const idDoPalco = idFixo("area:auditorio:palco");
+areasWam.push({
+    id: idDoPalco, name: "Palco do Auditório", visible: true, ...retPx(PALCO.x0, PALCO.y0, PALCO.x1, PALCO.y1),
+    properties: [
+        { id: idFixo("prop:palco:megafone"), type: "speakerMegaphone", name: "Auditório", chatEnabled: true, seeAttendees: false },
+        { id: idFixo("prop:palco:descricao"), type: "areaDescriptionProperties", description: "Quem sobe no palco é ouvido pelo auditório inteiro.", searchable: true }
+    ]
+}, {
+    id: idFixo("area:auditorio:plateia"), name: "Plateia do Auditório", visible: true, ...retPx(PLATEIA.x0, PLATEIA.y0, PLATEIA.x1, PLATEIA.y1),
+    properties: [
+        { id: idFixo("prop:plateia:megafone"), type: "listenerMegaphone", speakerZoneName: idDoPalco, chatEnabled: true, allowTalking: false, raiseHandEnabled: true }
+    ]
+});
+// As coleções de móveis do editor ficam no endereço da própria Sede (o enviar.sh passa o .env).
+const enderecoDaSede = process.env.SEDE_DOMINIO ? `http://${process.env.SEDE_DOMINIO}:${process.env.SEDE_PORTA ?? 80}` : null;
+const wam = {
+    version: "2.1.0",
+    mapUrl: "./sede.tmj",
+    entities: {},
+    areas: areasWam,
+    entityCollections: enderecoDaSede
+        ? ["FurnitureCollection", "OfficeCollection"].map(c => ({ url: `${enderecoDaSede}/collections/${c}.json`, type: "file" }))
+        : [],
+    metadata: {
+        name: "Sede",
+        description: "Escritório virtual da comunidade: departamentos, salas de reunião, auditório, café, jogos e jardim.",
+        copyright: "Ladrilhos, móveis e personagens desenhados para a Sede (contrib/sede/mapa)."
+    }
+};
+writeFileSync(join(DIST, "sede.wam"), JSON.stringify(wam, null, 2));
 
 /* ==================== SAÍDA: personagens ==================== */
 const folhas = {};

@@ -30,6 +30,8 @@ services:
       default:
         aliases:
           - ${SEDE_DOMINIO}
+          # o LiveKit também atende pelo mesmo endereço dentro e fora (o `back` e o navegador)
+          - livekit.${SEDE_DOMINIO}
     restart: unless-stopped
 
   play:
@@ -112,6 +114,8 @@ services:
       - LIVEKIT_HOST
       - LIVEKIT_API_KEY
       - LIVEKIT_API_SECRET
+      # acima de quantas pessoas uma roda ou sala sai do navegador-a-navegador e vai para o LiveKit
+      - MAX_USERS_FOR_WEBRTC=${MAX_USERS_FOR_WEBRTC:-4}
     labels:
       traefik.enable: "true"
       traefik.http.middlewares.sede-tira-api.stripprefix.prefixes: "/api"
@@ -171,6 +175,35 @@ services:
       traefik.http.routers.ponte-marca.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/sede-marca/`)"
       traefik.http.routers.ponte-marca.entryPoints: "web"
       traefik.http.services.ponte.loadbalancer.server.port: "8090"
+    restart: unless-stopped
+
+  # Áudio e vídeo das SALAS DE REUNIÃO e do PALCO do auditório (e das rodas de mais de
+  # MAX_USERS_FOR_WEBRTC pessoas). Só para rodar na máquina: em produção o LiveKit é o da Hostinger,
+  # e o LIVEKIT_HOST do .env aponta para ele.
+  # O sinal (WebSocket) passa pelo Traefik em http://livekit.${SEDE_DOMINIO}:${SEDE_PORTA}, endereço que
+  # vale para o navegador e para o `back`. A mídia vai direto: TCP 7891 e UDP 7892, anunciados em
+  # 127.0.0.1 (as portas não batem com as 788x do LiveKit das videochamadas da Comunidade).
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7891
+          udp_port: 7892
+          node_ip: 127.0.0.1
+          use_external_ip: false
+        logging:
+          level: warn
+    ports:
+      - "7891:7891"
+      - "7892:7892/udp"
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.livekit.rule: "Host(`livekit.${SEDE_DOMINIO}`)"
+      traefik.http.routers.livekit.entryPoints: "web"
+      traefik.http.services.livekit.loadbalancer.server.port: "7880"
     restart: unless-stopped
 
 volumes:

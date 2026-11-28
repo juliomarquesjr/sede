@@ -12,7 +12,7 @@
 // própria pessoa, que o WorkAdventure recebe do login pelo Contas e entrega aqui como `accessToken`.
 // Enquanto o lado da Comunidade não existe, FonteExemplo lê um arquivo JSON com as mesmas respostas.
 //
-// Endereço de uma Sede:  {SEDE_URL}/@/{SEDE_ORG}/{slug-da-comunidade}/sede#{canal}
+// Endereço de uma Sede:  {SEDE_URL}/@/{SEDE_ORG}/{slug-da-comunidade}/sede#{área} (a área é opcional: sem ela, recepção)
 //   cada comunidade é um "mundo" separado: quem está na Sede de uma não vê quem está na de outra.
 //
 // Sem dependências: só o Node.
@@ -96,7 +96,7 @@ const erro = (tipo, code, title, subtitle, details) => ({
     ...(tipo === "retry" ? { buttonTitle: "Tentar de novo", timeToRetry: 10000, canRetryManual: true } : {})
 });
 const SEM_COMUNIDADE = () => erro("error", "SEDE_SEM_COMUNIDADE", "Entre pela sua comunidade",
-    "A Sede abre a partir da Comunidade Médica.", "Abra a sua comunidade e use o botão da Sede ou a sala de um canal.");
+    "A Sede abre a partir da Comunidade Médica.", "Abra a sua comunidade e clique em Sede, no topo da lista de canais.");
 const NAO_EXISTE = () => erro("error", "SEDE_COMUNIDADE_NAO_ENCONTRADA", "Comunidade não encontrada",
     "Este endereço não leva a nenhuma comunidade.", "Confira o link ou entre de novo pela Comunidade Médica.");
 const DESATIVADA = nome => erro("error", "SEDE_DESATIVADA", "A Sede está desativada",
