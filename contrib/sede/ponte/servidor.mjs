@@ -35,7 +35,10 @@ if (WOKA.woka?.collections) {
     for (const c of WOKA.woka.collections) c.position = (c.position ?? 0) + 1;
     WOKA.woka.collections.unshift({
         name: "Império Médico", position: 0,
-        textures: WOKAS_IMPERIO.map((w, i) => ({ id: w.id, name: w.nome, url: `/sede-marca/wokas/${w.id}.png`, position: i }))
+        // ⚠️ ENDEREÇO COMPLETO, não "/sede-marca/...": o front junta a base ("/") com o caminho e pede
+        // "//sede-marca/...", que o proxy de produção (Caddy) não reconhece e manda para o play (403).
+        // Com o Traefik local isso passava, e por isso só apareceu em produção.
+        textures: WOKAS_IMPERIO.map((w, i) => ({ id: w.id, name: w.nome, url: `${SEDE_URL}/sede-marca/wokas/${w.id}.png`, position: i }))
     });
 }
 const COMPANHEIROS = JSON.parse(readFileSync(env("COMPANHEIROS_JSON", "/dados/companions.json"), "utf8"));
