@@ -33,7 +33,12 @@ services:
     restart: unless-stopped
 
   play:
-    image: thecodingmachine/workadventure-play:${VERSION}
+    # A imagem oficial + as correções da Sede no front (play/corrigir.mjs).
+    image: sede-play:${VERSION}
+    build:
+      context: ./play
+      args:
+        VERSION: ${VERSION}
     environment:
       - SECRET_KEY
       - PUSHER_URL=http://${SEDE_DOMINIO}:${SEDE_PORTA}/

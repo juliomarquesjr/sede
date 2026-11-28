@@ -67,30 +67,33 @@ docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
 | ligada, pessoa com `usar_sede` | "Entrar na sala" aparece | entra sem pedir a senha de novo |
 | desligada | o botão some | "A Sede está desativada" |
 | membro sem `usar_sede` | o botão some | "Você não tem acesso à Sede" |
+| primeira visita pelo `#mentoria` | — | login, recepção (nome, personagem, câmera) e chega **na sala da Mentoria** |
 
 ⚠️ **O que só existe no ambiente local:**
 
-- **`localhost-sso`**: o navegador e o `play` têm de ver o Keycloak pelo mesmo endereço
-  (`http://localhost:8080`, que é o `iss` do token). Este vizinho repassa a 8080 de dentro do `play`
-  para o Keycloak da máquina. Em produção o emissor é HTTPS público e ele não existe.
-- **Recriou o `play`? O vizinho vai junto** (`depends_on … restart: true`). Se o login der 500 em
-  `/login-screen` com `ECONNREFUSED 127.0.0.1:8080`, é ele preso à rede antiga:
-  `docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d --force-recreate localhost-sso`.
+- **`ecossistema/localhost-sso.mjs`**: o navegador e o `play` têm de ver o Keycloak pelo mesmo
+  endereço (`http://localhost:8080`, que é o `iss` do token). O script roda **dentro** do `play`
+  (`STARTUP_COMMAND`) e repassa a 8080 dele para o Keycloak da máquina. Ele foi primeiro um
+  container vizinho (`network_mode: service:play`), mas ficava preso à rede antiga sempre que o
+  `play` era recriado, e o login quebrava com 500. Em produção o emissor é HTTPS público, e isso
+  não existe.
 - **O Contas precisa aceitar a origem do site** que você usa (`CORS_ORIGINS`), e o cliente
   `comunidade-frontend` do Keycloak precisa da porta nos `redirectUris`. As portas do ecossistema
   (5176) já vêm liberadas.
 
-⚠️ **Na primeira visita a pessoa cai na Recepção, não na sala do canal.** O login do WorkAdventure
-devolve a pessoa sem o `#sala` (`AuthenticateController` faz `playUri + "?token="`, e o front tira o
-`#` antes de mandar ao login). A partir da segunda visita, cai direto na sala. Corrigir exige um
-ajuste no front do fork (`ConnectionManager.ts`: reaproveitar o `#` guardado em `lastRoomUrl`) e
-passar a usar uma imagem própria do `play`.
+**Primeira visita também cai na sala do canal** (corrigido e conferido em 28/11/2026). O login do
+WorkAdventure devolvia a pessoa sem o `#sala` (`AuthenticateController` faz `playUri + "?token="`, e
+o front tira o `#` antes de mandar ao login), e ela caía sempre na Recepção. A correção mora em
+`play/` (veja "O `play` da Sede", abaixo).
 
 ## As peças
 
 ```
 contrib/sede/
 ├── docker-compose.yaml   o compose oficial, adaptado para rodar local (HTTP na porta 8088)
+├── docker-compose.ecossistema.yaml   liga a Sede ao Keycloak e à Comunidade do ecossistema local
+├── ecossistema/          cliente OIDC no Keycloak local e o repasse localhost:8080 de dentro do play
+├── play/                 a imagem do play: a oficial + as nossas correções no front (corrigir.mjs)
 ├── .env.exemplo          variáveis; o .env de verdade fica fora do git
 ├── mapa/
 │   ├── gerar.mjs         desenha os ladrilhos e monta o mapa (formato Tiled) a partir da planta
@@ -114,6 +117,28 @@ cuidar. A planta é uma grade de 36×22 ladrilhos de 32px:
   scripts do mapa saberem em que canal a pessoa está.
 
 Para mudar a planta, edite `gerar.mjs` e rode `mapa/enviar.sh` de novo.
+
+### O `play` da Sede
+
+`play/Dockerfile` parte da imagem oficial (`thecodingmachine/workadventure-play:${VERSION}`) e roda
+`play/corrigir.mjs`, que aplica as nossas correções **no front já compilado**:
+
+- **Por que não no código-fonte:** o resto do repositório fica igual ao WorkAdventure, para trazer
+  versões novas sem conflito. Recompilar o `play` também pede muita memória (o Dockerfile oficial
+  reserva 16 GB).
+- **Cada correção tem de casar exatamente uma vez, ou o `docker build` falha** e diz qual refazer.
+  Ao trocar a `VERSION`, rode o build: se passar, as correções continuam valendo.
+- **O arquivo corrigido ganha um nome novo (`-sede.js`), e o antigo fica, também corrigido.** Os
+  arquivos do front vão com cache "imutável" de 1 ano. Quem nunca visitou recebe a versão nova.
+  Quem já tinha o `main` antigo em cache pede o nome antigo, e sem ele a Sede quebraria com 404.
+
+Correções hoje:
+
+1. **Primeira visita vai para o `#sala`:** na volta do login, devolve o `#` que tinha sido guardado
+   em `lastRoomUrl` logo antes do redirecionamento.
+
+⚠️ **Testando de novo no mesmo navegador?** O cache imutável faz o navegador continuar com o front
+antigo. Use uma janela anônima, ou limpe o cache do site.
 
 ### A ponte: ativar por comunidade e permissão por pessoa
 
@@ -195,5 +220,6 @@ git fetch upstream --tags
 git merge v1.36.0          # a versão nova
 ```
 
-Depois disso, troque `VERSION` no `.env` e compare `contrib/docker/docker-compose.prod.yaml` entre as
+Depois disso, troque `VERSION` no `.env`, rode `docker compose build play` (se uma correção de
+`play/corrigir.mjs` não casar mais, o build falha e diz qual refazer) e compare `contrib/docker/docker-compose.prod.yaml` entre as
 duas versões: o que mudar lá precisa ir para `contrib/sede/docker-compose.yaml`.

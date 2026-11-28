@@ -8,25 +8,19 @@
 #     `ecossistema/criar-cliente-keycloak.sh`);
 #   - a ponte pergunta à API da Comunidade de verdade, com o token da pessoa.
 #
-# ⚠️ POR QUE O `localhost-sso`: o navegador e o `play` têm de enxergar o Keycloak pelo MESMO
+# ⚠️ POR QUE O `localhost-sso.mjs`: o navegador e o `play` têm de enxergar o Keycloak pelo MESMO
 # endereço, porque ele é o `iss` dos tokens (`http://localhost:8080/...`). Dentro do container,
-# `localhost` é o próprio container. Este vizinho divide a rede do `play` e repassa a porta 8080
-# dele para o Keycloak publicado na máquina. Em produção nada disso existe: o emissor é um
-# endereço HTTPS público, igual para todo mundo.
+# `localhost` é o próprio container. O script roda dentro do `play` e repassa a porta 8080 dele
+# para o Keycloak publicado na máquina. Em produção nada disso existe: o emissor é um endereço
+# HTTPS público, igual para todo mundo.
 services:
-  localhost-sso:
-    image: alpine/socat:1.8.0.3
-    network_mode: "service:play"
-    # ⚠️ Recriar o `play` dá a ele uma rede nova, e este vizinho fica preso à antiga: o login
-    # quebra com ECONNREFUSED 127.0.0.1:8080 (500 em /login-screen). `restart: true` o recria junto.
-    depends_on:
-      play:
-        condition: service_started
-        restart: true
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - exec socat TCP-LISTEN:${SSO_PORTA:-8080},fork,reuseaddr,bind=127.0.0.1 TCP:$$(ip route | awk '/default/ {print $$3}'):${SSO_PORTA:-8080}
-    restart: unless-stopped
+  play:
+    environment:
+      STARTUP_COMMAND: "node /sede-ecossistema/localhost-sso.mjs &"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./ecossistema/localhost-sso.mjs:/sede-ecossistema/localhost-sso.mjs:ro
 
   ponte:
     environment:
