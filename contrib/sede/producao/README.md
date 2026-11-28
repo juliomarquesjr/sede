@@ -1,11 +1,10 @@
 # Sede em produção
 
-> Estado em **28/11/2026: no ar, sem login.** `https://sede.imperiomedico.com.br` responde com
-> certificado, o mapa foi enviado e a tela da Sede abre ("Entre pela sua comunidade"). Segredos como
-> variáveis compartilhadas do projeto, com cópia em `contrib/sede/.env.producao` (fora do git).
-> **Falta:** cliente `sede` no Keycloak (passo 2, e então `OPENID_CLIENT_SECRET` compartilhada),
-> passo 7 e conferir. A chave no LiveKit (passo 3) já está lá. Ensaiado antes na máquina com o proxy de produção
-> (`docker-compose.teste-local.yaml`) e o LiveKit v1.9.
+> Estado em **28/11/2026: no ar, falta conferir com gente.** Passos 1 a 7 feitos: Comunidade com a
+> Sede (PR #731, promovida na #738) e `COMUNIDADE_SEDE_URL` ligado; cliente `sede` no Keycloak
+> (importado pelo console, com o mapeador `portal-backend`); chave no LiveKit; Railway, DNS e mapa.
+> Segredos como variáveis compartilhadas, com cópia em `contrib/sede/.env.producao` (fora do git).
+> Falta o passo 8 (ligar a Sede numa comunidade e conferir a lista abaixo).
 
 ## O desenho
 
@@ -48,7 +47,9 @@ login ── https://sso.imperiomedico.com.br/realms/imperio-medico (cliente "se
 
 1. **Comunidade:** juntar a PR ciclanoio/comunidade-medico#731 (develop → main). Sem
    `COMUNIDADE_SEDE_URL`, nada aparece na tela, então ela pode ir antes da Sede.
-2. **Keycloak de produção**, realm `imperio-medico`: cliente `sede`, confidencial, fluxo padrão,
+2. ✅ **Keycloak de produção**, realm `imperio-medico` (feito pelo console: *Clients → Import client*
+   com o JSON do cliente, que já leva o mapeador; o segredo, na aba *Credentials*, vai para a variável
+   compartilhada `OPENID_CLIENT_SECRET`; o Keycloak novo gera segredo de 86 caracteres): cliente `sede`, confidencial, fluxo padrão,
    PKCE S256, redirect `https://sede.imperiomedico.com.br/*`, web origin
    `https://sede.imperiomedico.com.br`, e o mapeador de audiência `portal-backend` (o mesmo do
    `comunidade-frontend`). Modelo: `../ecossistema/criar-cliente-keycloak.sh`.
