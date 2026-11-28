@@ -385,7 +385,9 @@ areasWam.push({
     ]
 });
 // As coleções de móveis do editor ficam no endereço da própria Sede (o enviar.sh passa o .env).
-const enderecoDaSede = process.env.SEDE_DOMINIO ? `http://${process.env.SEDE_DOMINIO}:${process.env.SEDE_PORTA ?? 80}` : null;
+// SEDE_URL (produção, https e sem porta) ganha de SEDE_DOMINIO + SEDE_PORTA (máquina).
+const enderecoDaSede = process.env.SEDE_URL?.replace(/\/$/, "")
+    || (process.env.SEDE_DOMINIO ? `http://${process.env.SEDE_DOMINIO}:${process.env.SEDE_PORTA ?? 80}` : null);
 const wam = {
     version: "2.1.0",
     mapUrl: "./sede.tmj",

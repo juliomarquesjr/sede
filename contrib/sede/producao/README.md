@@ -1,0 +1,91 @@
+# Sede em produção
+
+> Estado em **28/11/2026: preparado, não subido.** Tudo daqui foi ensaiado na máquina com o proxy de
+> produção no lugar do Traefik (`docker-compose.teste-local.yaml`) e o LiveKit na versão de produção
+> (v1.9): login pelo Contas, mapa, auditório, roda de duas pessoas pelo LiveKit. Falta decidir o
+> que está em "Decisões" e seguir "A ordem".
+
+## O desenho
+
+```
+navegador ── https://sede.imperiomedico.com.br ──► Railway, projeto "Sede"
+                                                     proxy (Caddy) ──► play :3000 e :3001 (/ws/)
+                                                                   ──► back :8080 (/api)
+                                                                   ──► map-storage :3000 (/map-storage)
+                                                                   ──► ponte :8090 (/sede-marca/)
+                                                     play, back, map-storage ◄──► redis
+                                                     ponte ──► API da Comunidade (token da pessoa)
+navegador e back ── wss://livekit.imperiomedico.com.br ──► LiveKit da chamada (Coolify), chave "sede"
+login ── https://sso.imperiomedico.com.br/realms/imperio-medico (cliente "sede")
+```
+
+- **Projeto novo no Railway, separado da Comunidade.** A Sede é um sistema à parte (AGPL + Commons
+  Clause longe do código da Comunidade). Projeto novo também garante rede interna com IPv4: os
+  serviços do WorkAdventure escutam gRPC em `0.0.0.0`, e ambientes do Railway criados antes de
+  16/10/2025 só têm IPv6 na rede interna.
+- **Um proxy na frente** (`proxy/`): o Railway dá um endereço por serviço, ligado a uma porta, e a
+  Sede precisa de um endereço só, dividido por caminho. É o mesmo roteamento do Traefik local.
+- **O LiveKit é o da chamada da Comunidade**, com uma chave só da Sede. A Comunidade já descarta
+  evento de sala que não começa com `comunidade-` (`chamada.ConteinerDaSala`), e as salas da Sede
+  nunca começam assim. Versão do servidor: v1.9; o cliente do WorkAdventure (2.23) foi conferido
+  contra ela na máquina.
+- **Tudo pelo LiveKit (`MAX_USERS_FOR_WEBRTC=1`), sem TURN.** Com 4, as rodas pequenas vão de
+  navegador a navegador e precisam de um servidor TURN para quem está atrás de rede corporativa ou
+  4G. O LiveKit já tem saída por TCP (7881) para esses casos. O preço é carga no servidor do
+  LiveKit, que divide 4 núcleos com a chamada e o gravador.
+
+## Decisões (de quem manda)
+
+1. **Domínio:** `sede.imperiomedico.com.br` (é o que a Comunidade já espera em `COMUNIDADE_SEDE_URL`).
+2. **LiveKit:** o da Comunidade com chave própria. ⚠️ Pôr a chave nova pede reiniciar o LiveKit, e
+   quem estiver numa chamada da Comunidade cai por alguns segundos: fazer fora do horário.
+3. **Cliente `sede` no Keycloak de produção:** cadastrado por quem cuida do Contas.
+4. **Tudo pelo LiveKit** (acima) ou montar um TURN.
+
+## A ordem
+
+1. **Comunidade:** juntar a PR ciclanoio/comunidade-medico#731 (develop → main). Sem
+   `COMUNIDADE_SEDE_URL`, nada aparece na tela, então ela pode ir antes da Sede.
+2. **Keycloak de produção**, realm `imperio-medico`: cliente `sede`, confidencial, fluxo padrão,
+   PKCE S256, redirect `https://sede.imperiomedico.com.br/*`, web origin
+   `https://sede.imperiomedico.com.br`, e o mapeador de audiência `portal-backend` (o mesmo do
+   `comunidade-frontend`). Modelo: `../ecossistema/criar-cliente-keycloak.sh`.
+3. **LiveKit (Coolify, serviço `livekit-chamada`):** acrescentar a chave da Sede em `LIVEKIT_KEYS`,
+   uma por linha (`chave: segredo`), sem tirar a da Comunidade nem mexer em `EGRESS_*`. Atenção às
+   armadilhas do `deploy/chamada/coolify/LEIA-ME.md` da Comunidade (`is_literal: false`, conferir o
+   `real_value`). Reiniciar e conferir que a chamada da Comunidade continua conectando.
+4. **Railway:** projeto `Sede`, ambiente `production`, os serviços da tabela abaixo, com as
+   variáveis de `.env.producao.exemplo`.
+5. **DNS (Cloudflare):** `sede` CNAME para o endereço que o Railway der ao `proxy`, sem a nuvem
+   laranja (o Railway emite o certificado).
+6. **Mapa:** `contrib/sede/mapa/enviar.sh ../.env.producao` (precisa de `SEDE_URL` e `MAPAS_TOKEN`).
+7. **Comunidade:** `COMUNIDADE_SEDE_URL=https://sede.imperiomedico.com.br` no backend (Railway) e
+   ligar a Sede numa comunidade de teste.
+8. **Conferir** (lista abaixo), com duas pessoas de verdade, câmera e microfone ligados.
+
+## Os serviços no Railway
+
+| Serviço | De onde | Porta | Público | Volume |
+|---|---|---|---|---|
+| `proxy` | repo, Root Directory `contrib/sede/producao/proxy` | `PORT` (Railway) | ✅ `sede.imperiomedico.com.br` | — |
+| `play` | repo, Root Directory `contrib/sede/play`, build arg `VERSION=v1.35.2` | 3000, 3001 | — | — |
+| `back` | imagem `thecodingmachine/workadventure-back:v1.35.2` | 8080, 50051 | — | — |
+| `map-storage` | imagem `thecodingmachine/workadventure-map-storage:v1.35.2` | 3000, 50053 | — | `/maps` |
+| `ponte` | repo, Root Directory `/`, `RAILWAY_DOCKERFILE_PATH=contrib/sede/ponte/Dockerfile` | 8090 | — | — |
+| `redis` | imagem `redis:6` | 6379 | — | `/data` |
+
+Os nomes dos serviços importam: o proxy e os outros se acham por `<nome>.railway.internal`.
+
+## Conferir depois de subir
+
+- [ ] `https://sede.imperiomedico.com.br/@/imperio-medico/<comunidade>/sede` pede login no Contas e
+      volta para a Sede, na recepção.
+- [ ] Comunidade com a Sede desligada: "A Sede está desativada". Pessoa sem permissão: "Você não tem
+      acesso à Sede".
+- [ ] A linha "Sede" no topo da lista de canais abre a Sede.
+- [ ] Duas pessoas se aproximam: abre a roda, uma vê e ouve a outra.
+- [ ] Sala Hipócrates: quem está na porta não ouve quem está dentro.
+- [ ] Auditório: quem sobe no palco é ouvido no fundo da plateia.
+- [ ] Uma chamada da Comunidade, ao mesmo tempo, continua funcionando.
+- [ ] O aviso de instalar diz "Instalar o app Sede" e o app instalado tem o ícone da porta.
+- [ ] Windows, Mac e Linux; Chrome, Firefox e Safari.

@@ -159,7 +159,11 @@ services:
   # O porteiro (Admin API): a cada entrada, o WorkAdventure pergunta aqui se a Sede está ativa na
   # comunidade e se a pessoa pode usar. Só entra em uso com ADMIN_API_URL=http://ponte:8090 no .env.
   ponte:
-    build: ./ponte
+    image: sede-ponte
+    build:
+      # a raiz do repositório: a imagem leva os personagens do WorkAdventure (ver ponte/Dockerfile)
+      context: ../..
+      dockerfile: contrib/sede/ponte/Dockerfile
     environment:
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN}
       SEDE_URL: "http://${SEDE_DOMINIO}:${SEDE_PORTA}"
@@ -167,9 +171,8 @@ services:
       COMUNIDADE_API_URL: ${COMUNIDADE_API_URL:-}
       LOGIN_OBRIGATORIO: ${LOGIN_OBRIGATORIO:-false}
     volumes:
+      # na máquina, o exemplo é lido ao vivo (a imagem também leva uma cópia)
       - ./ponte/comunidades.exemplo.json:/config/comunidades.json:ro
-      - ../../play/src/pusher/data/woka.json:/dados/woka.json:ro
-      - ../../play/src/pusher/data/companions.json:/dados/companions.json:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.ponte-marca.rule: "Host(`${SEDE_DOMINIO}`) && PathPrefix(`/sede-marca/`)"
@@ -178,13 +181,14 @@ services:
     restart: unless-stopped
 
   # Áudio e vídeo das SALAS DE REUNIÃO e do PALCO do auditório (e das rodas de mais de
-  # MAX_USERS_FOR_WEBRTC pessoas). Só para rodar na máquina: em produção o LiveKit é o da Hostinger,
-  # e o LIVEKIT_HOST do .env aponta para ele.
+  # MAX_USERS_FOR_WEBRTC pessoas). Só para rodar na máquina: em produção o LiveKit é o da chamada da
+  # Comunidade (Coolify), com chave própria. ⚠️ A versão acompanha a dele (v1.9): é contra ela que a
+  # Sede tem de funcionar.
   # O sinal (WebSocket) passa pelo Traefik em http://livekit.${SEDE_DOMINIO}:${SEDE_PORTA}, endereço que
   # vale para o navegador e para o `back`. A mídia vai direto: TCP 7891 e UDP 7892, anunciados em
   # 127.0.0.1 (as portas não batem com as 788x do LiveKit das videochamadas da Comunidade).
   livekit:
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.9
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
       LIVEKIT_CONFIG: |

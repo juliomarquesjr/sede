@@ -1,0 +1,47 @@
+# O PROXY DA SEDE EM PRODUÇÃO (Railway): o mesmo roteamento do Traefik do compose local.
+#
+# Por que um proxy: o Railway dá UM endereço público por serviço, ligado a UMA porta, e a Sede
+# precisa de um endereço só com caminhos (o `play` usa duas portas: 3000 para as páginas e 3001
+# para o WebSocket). O TLS fica na borda do Railway; aqui chega HTTP.
+#
+# Os nomes dos serviços vêm do ambiente (no Railway, `play.railway.internal` etc.; no teste local,
+# os nomes do compose). Caddy resolve o nome só na hora do pedido, então um serviço fora do ar
+# derruba só o caminho dele.
+{
+	admin off
+	auto_https off
+	servers {
+		# O Railway termina o TLS e manda X-Forwarded-Proto: https. Sem confiar nele, o Caddy
+		# trocaria por "http", e o WorkAdventure montaria endereços http numa página https.
+		# Só a borda do Railway alcança esta porta.
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:{$PORT:8080} {
+	# o LiveKit do teste local (livekit.sede.localhost); em produção nenhum pedido chega com esse nome.
+	# ⚠️ Não use `host livekit.*`: no Caddy o * casa UM nível só, e "livekit.sede.localhost" tem três.
+	@livekit header_regexp Host ^livekit\.
+	handle @livekit {
+		reverse_proxy {$SEDE_LIVEKIT:livekit:7880}
+	}
+
+	handle /ws/* {
+		reverse_proxy {$SEDE_PLAY:play}:3001
+	}
+	# o Traefik usava PathPrefix(`/api`), que também casa "/api-x"; aqui é igual
+	handle /api* {
+		uri strip_prefix /api
+		reverse_proxy {$SEDE_BACK:back}:8080
+	}
+	handle /map-storage* {
+		uri strip_prefix /map-storage
+		reverse_proxy {$SEDE_MAPAS:map-storage}:3000
+	}
+	handle /sede-marca/* {
+		reverse_proxy {$SEDE_PONTE:ponte}:8090
+	}
+	handle {
+		reverse_proxy {$SEDE_PLAY:play}:3000
+	}
+}

@@ -7,7 +7,8 @@ WorkAdventure original, sem mudança, para trazer as versões novas sem conflito
 
 > **Estado em 28/11/2026: piloto local.** Roda na máquina com as imagens oficiais `v1.35.2` e o
 > mapa da Sede. Com o ecossistema local, já entra pelo login do Contas e pergunta à Comunidade de
-> verdade (veja "Rodar com o ecossistema local"). Produção ainda não.
+> verdade (veja "Rodar com o ecossistema local"). Produção: preparada e ensaiada na máquina, não
+> subida; roteiro em [`producao/README.md`](producao/README.md).
 
 ## Como a pessoa chega (direção aprovada em 28/11/2026)
 
@@ -95,11 +96,12 @@ contrib/sede/
 ├── docker-compose.ecossistema.yaml   liga a Sede ao Keycloak e à Comunidade do ecossistema local
 ├── ecossistema/          cliente OIDC no Keycloak local e o repasse localhost:8080 de dentro do play
 ├── play/                 a imagem do play: a oficial + as nossas correções no front (corrigir.mjs)
+├── producao/             o roteiro de produção (Railway), as variáveis e o proxy (Caddy)
 ├── .env.exemplo          variáveis; o .env de verdade fica fora do git
 ├── mapa/
 │   ├── gerar.mjs         desenha os ladrilhos e monta o mapa (formato Tiled) e as áreas de áudio (.wam)
 │   └── enviar.sh         gera e envia o mapa ao map-storage
-└── ponte/                o porteiro (Admin API do WorkAdventure)
+└── ponte/                o porteiro (Admin API do WorkAdventure); o build parte da raiz do repo
     ├── servidor.mjs
     ├── comunidades.exemplo.json   respostas de exemplo enquanto a Comunidade não responde
     └── marca/            logo e ícone da Sede
@@ -153,8 +155,9 @@ disso, vai pelo **LiveKit**. Na máquina, o LiveKit é o serviço `livekit` do c
   navegador e para o `back`;
 - a mídia passa pelas portas 7891/TCP e 7892/UDP, fora das 788x do LiveKit das videochamadas.
 
-Em produção, `LIVEKIT_HOST` aponta para o LiveKit da Hostinger. Para provar o caminho do LiveKit com
-só duas pessoas, suba o `back` com `MAX_USERS_FOR_WEBRTC=1`.
+O LiveKit local está na **v1.9, a versão do LiveKit da chamada da Comunidade**, que a Sede usa em
+produção (com chave própria). Para provar o caminho do LiveKit com só duas pessoas, suba o `back`
+com `MAX_USERS_FOR_WEBRTC=1`, que é como a produção roda (ver `producao/README.md`).
 
 ### O `play` da Sede
 
@@ -239,15 +242,13 @@ Esta rota já existe na Comunidade (migração 00095, branch `claude/sede-na-com
 
 ## O que falta
 
-1. **Login pelo Contas (OIDC) em produção:** no local já funciona (veja acima). Em produção falta
-   cadastrar o cliente `sede` no Keycloak de produção, com o mapeador de audiência `portal-backend`.
+1. **Produção:** roteiro, decisões e variáveis em [`producao/README.md`](producao/README.md) (Railway
+   para a parte web, o LiveKit da chamada com chave própria, cliente `sede` no Keycloak de produção).
 2. ~~**Lado da Comunidade**~~: feito (PR ciclanoio/comunidade-medico#731) e conferido de ponta a
    ponta no ambiente local.
 3. **Presença de volta na Comunidade:** mostrar no canal quem está na sala. O WorkAdventure tem uma
    Room API (gRPC, porta 50051) para isso.
-4. **Produção:** parte web no Railway; TURN e LiveKit na Hostinger, porque o Railway não tem UDP. A
-   Hostinger já roda o LiveKit das chamadas com 4 núcleos: medir a folga antes de somar a Sede.
-5. **Traduzir o que falta:** o WorkAdventure segue o idioma do navegador; `FALLBACK_LOCALE=pt-BR`
+4. **Traduzir o que falta:** o WorkAdventure segue o idioma do navegador; `FALLBACK_LOCALE=pt-BR`
    cobre quem não tem idioma definido.
 
 ## Licença

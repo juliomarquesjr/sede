@@ -1,0 +1,13 @@
+# ENSAIO DA PRODUÇÃO NA MÁQUINA: troca o Traefik pelo proxy de produção (producao/proxy, Caddy),
+# com o mesmo endereço e a mesma porta. Se a Sede funciona assim, o roteamento do Railway funciona.
+#   docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml \
+#     -f producao/docker-compose.teste-local.yaml up -d --build proxy
+# Para voltar ao Traefik, suba de novo sem este arquivo.
+services:
+  proxy:
+    image: sede-proxy
+    build: ./producao/proxy
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      PORT: ${SEDE_PORTA}
+    volumes: !reset []
