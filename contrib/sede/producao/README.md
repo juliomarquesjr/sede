@@ -4,7 +4,7 @@
 > certificado, o mapa foi enviado e a tela da Sede abre ("Entre pela sua comunidade"). Segredos como
 > variáveis compartilhadas do projeto, com cópia em `contrib/sede/.env.producao` (fora do git).
 > **Falta:** cliente `sede` no Keycloak (passo 2, e então `OPENID_CLIENT_SECRET` compartilhada),
-> chave no LiveKit (passo 3), passo 7 e conferir. Ensaiado antes na máquina com o proxy de produção
+> passo 7 e conferir. A chave no LiveKit (passo 3) já está lá. Ensaiado antes na máquina com o proxy de produção
 > (`docker-compose.teste-local.yaml`) e o LiveKit v1.9.
 
 ## O desenho
@@ -52,10 +52,14 @@ login ── https://sso.imperiomedico.com.br/realms/imperio-medico (cliente "se
    PKCE S256, redirect `https://sede.imperiomedico.com.br/*`, web origin
    `https://sede.imperiomedico.com.br`, e o mapeador de audiência `portal-backend` (o mesmo do
    `comunidade-frontend`). Modelo: `../ecossistema/criar-cliente-keycloak.sh`.
-3. **LiveKit (Coolify, serviço `livekit-chamada`):** acrescentar a chave da Sede em `LIVEKIT_KEYS`,
-   uma por linha (`chave: segredo`), sem tirar a da Comunidade nem mexer em `EGRESS_*`. Atenção às
-   armadilhas do `deploy/chamada/coolify/LEIA-ME.md` da Comunidade (`is_literal: false`, conferir o
-   `real_value`). Reiniciar e conferir que a chamada da Comunidade continua conectando.
+3. **LiveKit (Coolify, serviço `livekit-chamada`):** ✅ feito em 28/11/2026. As duas chaves vão
+   **numa linha só**, como mapa YAML: `LIVEKIT_KEYS={<chave da Comunidade>: <segredo>, sede: <segredo>}`.
+   ⚠️ **Uma chave por linha não serve no Coolify**: ele põe aspas simples em valor multilinha e a
+   primeira chave vira `'chave` (ver `deploy/chamada/coolify/LEIA-ME.md` da Comunidade). Antes:
+   backup do serviço e das variáveis, ensaio do formato num LiveKit v1.9 local, `ListRooms` para ver
+   que não havia chamada aberta. Depois: `is_literal: false`, conferir o `real_value` sem aspas, e
+   **`POST /deploy`, nunca `restart`**. Conferido: as duas chaves aceitas, segredo trocado recusado,
+   egress e redis de pé.
 4. **Railway:** projeto `Sede - Comunidade Medica`, ambiente `production`, os serviços da tabela abaixo, com as
    variáveis de `.env.producao.exemplo`.
 5. **DNS (Cloudflare):** `sede` CNAME para o endereço que o Railway der ao `proxy`, sem a nuvem
