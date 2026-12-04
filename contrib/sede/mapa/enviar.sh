@@ -23,6 +23,12 @@ else
   # map-storage guarda os mapas separados por domínio, e o domínio tem de ser o mesmo que o navegador usa.
   ALVO="http://${SEDE_DOMINIO}:${SEDE_PORTA}"; BASE="http://127.0.0.1:${SEDE_PORTA}"; HOST=(-H "Host: ${SEDE_DOMINIO}:${SEDE_PORTA}")
 fi
+# ⚠️ O ENDEREÇO DO MAPA QUE O MAP-STORAGE AVISA DEPOIS DO ENVIO. Ele monta
+# `<protocolo>://<X-Map-Storage-Host><directory>/sede.wam` e o `back` só manda os conectados
+# recarregarem se isso for IGUAL ao endereço da sala (`…/map-storage/sede.wam`). Sem o cabeçalho, sai
+# `…//sede.wam` (sem /map-storage, que o proxy tira, e com a barra do directory): ninguém recarrega
+# e, pior, o map-storage limpa a chave errada da memória e regrava o mapa VELHO por cima do enviado.
+PUBLICO="${ALVO#*://}/map-storage"
 
 node gerar.mjs
 
@@ -45,8 +51,8 @@ rm -f dist/sede.zip
 [[ -d "$TMP/no-ar/assets" ]] && (cd "$TMP/no-ar" && zip -q -r "$OLDPWD/dist/sede.zip" assets)
 
 # 3. o envio
-curl -fsS -X POST "$BASE/map-storage/upload" "${HOST[@]}" \
+curl -fsS -X POST "$BASE/map-storage/upload" "${HOST[@]}" -H "X-Map-Storage-Host: ${PUBLICO}" \
   -H "Authorization: Bearer ${MAPAS_TOKEN}" \
-  -F "file=@dist/sede.zip" -F "directory=/"
+  -F "file=@dist/sede.zip" -F "directory="
 echo
 echo "Abra: $ALVO/~/sede.wam"

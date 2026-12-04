@@ -48,16 +48,36 @@ Para testar com duas pessoas, abra uma segunda janela anônima e ande até perto
 **Nada sobe para produção sem passar por aqui.** Usa o ecossistema de `~/ComandoImperial` (Keycloak,
 Contas e Comunidade; ver `dash_comandoimperial/docs/architecture/ambiente-sso-local.md`).
 
+O ecossistema roda no **modo HTTPS** (`./eco.sh up --https`): o Keycloak se anuncia como
+`https://sso.imperiomedico.test` (o `iss` dos tokens), e o `/etc/hosts` aponta `*.imperiomedico.test`
+para a máquina.
+
 ```bash
-cd ~/ComandoImperial && ./eco.sh up && ./eco.sh semear        # Keycloak 8080, Contas 8000, Comunidade 8094
+cd ~/ComandoImperial && ./eco.sh up --https && ./eco.sh semear  # Keycloak 8080, Contas, Comunidade 8094
 cd ~/ComandoImperial/sede/contrib/sede
-ecossistema/criar-cliente-keycloak.sh                         # cliente OIDC `sede` + segredo no .env
-docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
+cp .env.exemplo .env                                          # só na primeira vez; troque os segredos
+ecossistema/criar-cliente-keycloak.sh                         # cliente OIDC `sede`, segredo e emissor no .env
+docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d --build
+mapa/enviar.sh
 ```
 
-- A ponte pergunta à Comunidade em `COMUNIDADE_API_URL` (padrão: a API do ecossistema,
-  `http://host.docker.internal:8094/api/v1`). Para testar uma branch, suba a API dela noutra porta
-  e aponte o `.env` para ela.
+Abra `http://sede.localhost:8088/@/imperio-medico/<slug da comunidade>/sede`. O login passa pelo
+`https://sso.imperiomedico.test`, com o certificado da CA local: use o Chrome do `./eco.sh browser`,
+que já confia nela (outro navegador avisa do certificado no login).
+
+- **O emissor no `.env`:** o `criar-cliente-keycloak.sh` grava em `OPENID_CLIENT_ISSUER` o `issuer`
+  que o Keycloak anuncia. No modo HTTPS é `https://sso.imperiomedico.test/realms/portal-aluno`; no
+  modo localhost (`./eco.sh up`), é `http://localhost:8080/realms/portal-aluno`. Trocou o modo do
+  ecossistema? Rode o script de novo e recrie o `play`.
+- **Como o `play` chega ao Keycloak:** no modo HTTPS, o `docker-compose.ecossistema.yaml` aponta
+  `sso.imperiomedico.test` para a máquina (o proxy do ecossistema na 443) e faz o `play` confiar na CA
+  local (`~/ComandoImperial/imperio-local-ca.crt`; outro caminho em `SEDE_CA_LOCAL`). No modo
+  localhost quem faz isso é o `localhost-sso.mjs` (abaixo).
+- A ponte pergunta à Comunidade em `COMUNIDADE_API_URL`. Deixe vazio no `.env` para usar a API do
+  ecossistema (`http://host.docker.internal:8094/api/v1`). Para testar uma branch, suba a API dela
+  noutra porta e aponte o `.env` para ela.
+- **A Comunidade depende do Contas:** se o Contas estiver fora do ar, toda pergunta da ponte volta
+  503 (`indisponivel`) e ninguém entra na Sede ("tente de novo").
 - Na Comunidade: ligue a Sede em **Configurações da comunidade → Sede**. A linha "Sede" só
   aparece com `COMUNIDADE_SEDE_URL=http://sede.localhost:8088` na API.
 - Contas de teste: `portal-aluno/docs/usuarios-de-teste.md`.
@@ -73,8 +93,8 @@ docker compose -f docker-compose.yaml -f docker-compose.ecossistema.yaml up -d
 
 ⚠️ **O que só existe no ambiente local:**
 
-- **`ecossistema/localhost-sso.mjs`**: o navegador e o `play` têm de ver o Keycloak pelo mesmo
-  endereço (`http://localhost:8080`, que é o `iss` do token). O script roda **dentro** do `play`
+- **`ecossistema/localhost-sso.mjs`** (só no modo localhost do ecossistema): o navegador e o `play`
+  têm de ver o Keycloak pelo mesmo endereço (`http://localhost:8080`, que é o `iss` do token). O script roda **dentro** do `play`
   (`STARTUP_COMMAND`) e repassa a 8080 dele para o Keycloak da máquina. Ele foi primeiro um
   container vizinho (`network_mode: service:play`), mas ficava preso à rede antiga sempre que o
   `play` era recriado, e o login quebrava com 500. Em produção o emissor é HTTPS público, e isso

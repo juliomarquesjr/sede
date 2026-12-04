@@ -66,6 +66,13 @@ login ── https://sso.imperiomedico.com.br/realms/imperio-medico (cliente "se
 5. **DNS (Cloudflare):** `sede` CNAME para o endereço que o Railway der ao `proxy`, sem a nuvem
    laranja (o Railway emite o certificado).
 6. **Mapa:** `contrib/sede/mapa/enviar.sh ../.env.producao` (precisa de `SEDE_URL` e `MAPAS_TOKEN`).
+   ⚠️ Envie sempre pelo `enviar.sh` (não pelo `/map-storage/` nem por um `curl` à mão): ele manda o
+   cabeçalho `X-Map-Storage-Host: sede.imperiomedico.com.br/map-storage` e `directory` vazio. É assim que
+   o map-storage monta o endereço igual ao da sala (`https://…/map-storage/sede.wam`). Com ele, o map-storage
+   limpa a cópia em memória e quem está conectado recebe "Nova versão do mapa detectada" e recarrega em
+   30 s. Sem ele, o endereço não casa: ninguém recarrega, e a próxima gravação do map-storage (a cada 15 s,
+   se alguém mexeu no mapa desde que ele subiu) põe o mapa VELHO de volta por cima do enviado. O
+   `https` do endereço vem do `X-Forwarded-Proto` que o proxy repassa (`trusted_proxies` no Caddyfile).
 7. **Comunidade:** `COMUNIDADE_SEDE_URL=https://sede.imperiomedico.com.br` no backend (Railway) e
    ligar a Sede numa comunidade de teste.
 8. **Conferir** (lista abaixo), com duas pessoas de verdade, câmera e microfone ligados.

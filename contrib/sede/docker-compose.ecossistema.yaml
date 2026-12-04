@@ -5,22 +5,28 @@
 #
 # O que muda em relação ao piloto sozinho:
 #   - login pelo Keycloak local (realm `portal-aluno`, cliente `sede`, criado por
-#     `ecossistema/criar-cliente-keycloak.sh`);
+#     `ecossistema/criar-cliente-keycloak.sh`, que também grava o emissor certo no .env);
 #   - a ponte pergunta à API da Comunidade de verdade, com o token da pessoa.
 #
-# ⚠️ POR QUE O `localhost-sso.mjs`: o navegador e o `play` têm de enxergar o Keycloak pelo MESMO
-# endereço, porque ele é o `iss` dos tokens (`http://localhost:8080/...`). Dentro do container,
-# `localhost` é o próprio container. O script roda dentro do `play` e repassa a porta 8080 dele
-# para o Keycloak publicado na máquina. Em produção nada disso existe: o emissor é um endereço
-# HTTPS público, igual para todo mundo.
+# O navegador e o `play` têm de enxergar o Keycloak pelo MESMO endereço, porque ele é o `iss` dos
+# tokens. Serve aos dois modos do ecossistema:
+#   - modo HTTPS (`./eco.sh up --https`, emissor `https://sso.imperiomedico.test`): o `play` chega ao
+#     proxy do ecossistema pela máquina (`sso.imperiomedico.test` → host-gateway, porta 443) e confia
+#     na CA local (`imperio-local-ca.crt`, gerada pelo eco). Caminho da CA: SEDE_CA_LOCAL;
+#   - modo localhost (`./eco.sh up`, emissor `http://localhost:8080`): o `localhost-sso.mjs` roda
+#     dentro do `play` e repassa a porta 8080 dele para o Keycloak da máquina.
+# Em produção nada disso existe: o emissor é um endereço HTTPS público, igual para todo mundo.
 services:
   play:
     environment:
       STARTUP_COMMAND: "node /sede-ecossistema/localhost-sso.mjs &"
+      NODE_EXTRA_CA_CERTS: /sede-ecossistema/imperio-local-ca.crt
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      - "sso.imperiomedico.test:host-gateway"
     volumes:
       - ./ecossistema/localhost-sso.mjs:/sede-ecossistema/localhost-sso.mjs:ro
+      - ${SEDE_CA_LOCAL:-~/ComandoImperial/imperio-local-ca.crt}:/sede-ecossistema/imperio-local-ca.crt:ro
 
   ponte:
     environment:

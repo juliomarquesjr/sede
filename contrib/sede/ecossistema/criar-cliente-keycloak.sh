@@ -69,6 +69,9 @@ definir() {
 }
 definir OPENID_CLIENT_ID "$CLIENTE"
 definir OPENID_CLIENT_SECRET "$SEGREDO"
-definir OPENID_CLIENT_ISSUER "$SSO/realms/$REALM"
+# o emissor é o que o Keycloak anuncia (o `iss` dos tokens), não o endereço pelo qual o script fala com
+# ele: no modo HTTPS do ecossistema é https://sso.imperiomedico.test, no modo localhost é o próprio $SSO
+EMISSOR=$(curl -fsS "$SSO/realms/$REALM/.well-known/openid-configuration" | python3 -c 'import json,sys; print(json.load(sys.stdin)["issuer"])')
+definir OPENID_CLIENT_ISSUER "$EMISSOR"
 definir ADMIN_API_URL "http://ponte:8090"
 echo "OPENID_* e ADMIN_API_URL gravados em $ENV"
