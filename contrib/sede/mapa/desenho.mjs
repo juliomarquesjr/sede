@@ -50,12 +50,55 @@ export class Tela {
     /** Cola outra tela por cima desta (respeita transparência). */
     colar(outra, dx, dy, sx = 0, sy = 0, sw = outra.w, sh = outra.h) {
         for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
+            if (sx + i < 0 || sy + j < 0 || sx + i >= outra.w || sy + j >= outra.h) continue;
             const k = ((sy + j) * outra.w + sx + i) * 4;
             if (outra.px[k + 3]) this.ponto(dx + i, dy + j, [outra.px[k], outra.px[k + 1], outra.px[k + 2], outra.px[k + 3]]);
         }
     }
     /** Sombra suave no chão, embaixo de um móvel. */
     sombra(x, y, w, h) { this.elipse(x + w / 2, y + h / 2, w / 2, h / 2, [20, 14, 6, 50]); }
+    /** A cor de um ponto ([r,g,b,a]) ou null fora da tela. */
+    pega(x, y) {
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
+        const i = (y * this.w + x) * 4;
+        return [this.px[i], this.px[i + 1], this.px[i + 2], this.px[i + 3]];
+    }
+    /** Escurece o que já está pintado (f de 0 a 1), sem mexer na transparência: sombra de verdade. */
+    escurecer(x, y, f, tinta = [38, 24, 46]) {
+        x = Math.round(x); y = Math.round(y);
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+        const r = this.recorte;
+        if (r && (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3])) return;
+        const i = (y * this.w + x) * 4;
+        if (!this.px[i + 3]) return;
+        for (let k = 0; k < 3; k++) this.px[i + k] = Math.round(this.px[i + k] * (1 - f) + tinta[k] * f * (this.px[i + k] / 255));
+    }
+    /** Soma luz ao que já está pintado (f de 0 a 1): janela, abajur, tela acesa. */
+    clarear(x, y, cor, f) {
+        x = Math.round(x); y = Math.round(y);
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+        const r = this.recorte;
+        if (r && (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3])) return;
+        const i = (y * this.w + x) * 4;
+        if (!this.px[i + 3]) return;
+        for (let k = 0; k < 3; k++) this.px[i + k] = Math.min(255, Math.round(this.px[i + k] + (255 - this.px[i + k]) * (cor[k] / 255) * f));
+    }
+    /** Cópia ampliada sem suavizar (para as pranchas de conferência). */
+    ampliada(n) {
+        const o = new Tela(this.w * n, this.h * n);
+        for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+            const i = (y * this.w + x) * 4;
+            if (!this.px[i + 3]) continue;
+            for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+                const q = ((y * n + j) * o.w + x * n + k) * 4;
+                o.px[q] = this.px[i]; o.px[q + 1] = this.px[i + 1]; o.px[q + 2] = this.px[i + 2]; o.px[q + 3] = this.px[i + 3];
+            }
+        }
+        return o;
+    }
+    /** Recorte desta tela numa tela nova. */
+    pedaco(x, y, w, h) { const o = new Tela(w, h); o.colar(this, 0, 0, x, y, w, h); return o; }
+    limpar() { this.px.fill(0); }
 }
 
 /* ---------- PNG mínimo (RGBA 8 bits) ---------- */
