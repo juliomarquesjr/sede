@@ -19,6 +19,7 @@
 
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { createHmac } from "node:crypto";
 
 const env = (k, padrao) => process.env[k] ?? padrao;
 const PORTA = Number(env("PORTA", "8090"));
@@ -45,6 +46,17 @@ const COMPANHEIROS = JSON.parse(readFileSync(env("COMPANHEIROS_JSON", "/dados/co
 const MARCA = `${SEDE_URL}/sede-marca`;
 
 if (!TOKEN) { console.error("ADMIN_API_TOKEN vazio: a ponte não sobe sem segredo."); process.exit(1); }
+
+// A IDENTIDADE DA PESSOA DENTRO DA SEDE não pode ser o e-mail. O WorkAdventure grava o `userUuid`
+// de quem toma uma MESA PESSOAL dentro do sede.wam, e esse arquivo é lido por qualquer um, sem
+// login. Então a Sede conhece cada pessoa por um código que não se desfaz: HMAC do e-mail.
+// ⚠️ Trocar SEDE_SEGREDO_DE_IDENTIDADE muda o código de todo mundo: TODAS as mesas ficam sem dono.
+const SEGREDO_DE_IDENTIDADE = env("SEDE_SEGREDO_DE_IDENTIDADE", TOKEN);
+function identidade(quem) {
+    if (!quem || !quem.includes("@")) return quem; // visitante sem login já chega com um código sem sentido
+    const h = createHmac("sha256", SEGREDO_DE_IDENTIDADE).update(quem.trim().toLowerCase()).digest("hex");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 /* ---------- fontes da resposta ---------- */
 
@@ -227,7 +239,7 @@ createServer(async (req, res) => {
                 return json(res, 200, {
                     status: "ok",
                     email: emailDe(quem) ?? null,
-                    userUuid: quem,
+                    userUuid: identidade(quem),
                     tags: c.podeEditarMapa ? ["editor"] : [],
                     visitCardUrl: null,
                     isCharacterTexturesValid: !!wokas,

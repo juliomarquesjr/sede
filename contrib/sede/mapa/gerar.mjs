@@ -14,6 +14,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Tela, png } from "./desenho.mjs";
 import { T } from "./arte.mjs";
+import { catalogo, figura } from "./mundo.mjs";
+import { montarWam, montarColecao } from "./wam.mjs";
 import { construir, W, H, R } from "./planta.mjs";
 import { fatiar } from "./fatiar.mjs";
 import { PERSONAGENS, folhaDoPersonagem } from "./personagens.mjs";
@@ -47,12 +49,15 @@ rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, "wokas"), { recursive: true });
 
 /* ---------- ladrilhos e mapa ---------- */
-const { camadas, folhas, gidDaColisao, total, animados } = fatiar(quadros, W, H);
+const { camadas, folhas, gidDaColisao, gidDaMarca, total, animados } = fatiar(quadros, W, H);
 folhas.forEach((f, i) => writeFileSync(join(DIST, `sede-tiles-${i + 1}.png`), png(f.tela)));
 passo(`fatiado: ${total} ladrilhos (${animados} de animação) em ${folhas.length} folha(s)`);
 
 const camadaTmj = (id, name, data, props) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data, ...(props ? { properties: props } : {}) });
 const colisao = Array.from(m.bloq, b => b ? gidDaColisao : 0);
+// chegada padrão também como camada do Tiled (reserva, caso o .wam não seja lido)
+const chegada = new Array(W * H).fill(0);
+for (const [x, y] of m.entradas.recepcao ?? [[50, 43]]) chegada[y * W + x] = gidDaMarca;
 const mapa = {
     compressionlevel: -1, type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down",
     infinite: false, width: W, height: H, tilewidth: T, tileheight: T, nextlayerid: 10, nextobjectid: 1,
@@ -64,12 +69,35 @@ const mapa = {
     layers: [
         camadaTmj(1, "chao", camadas.baixo),
         camadaTmj(2, "colisao", colisao),
+        camadaTmj(5, "start", chegada, [{ name: "startLayer", type: "bool", value: true }]),
         { id: 3, name: "floorLayer", type: "objectgroup", draworder: "topdown", opacity: 1, visible: true, x: 0, y: 0, objects: [] },
         camadaTmj(4, "acima", camadas.alto)
     ],
     tilesets: folhas.map(f => f.desc)
 };
 writeFileSync(join(DIST, "sede.tmj"), JSON.stringify(mapa));
+
+/* ---------- o mapeamento (.wam) e o catálogo de decoração ---------- */
+// As coleções ficam no endereço da própria Sede (o enviar.sh passa o .env).
+// SEDE_URL (produção, https e sem porta) ganha de SEDE_DOMINIO + SEDE_PORTA (máquina).
+const enderecoDaSede = process.env.SEDE_URL?.replace(/\/$/, "")
+    || (process.env.SEDE_DOMINIO ? `http://${process.env.SEDE_DOMINIO}:${process.env.SEDE_PORTA ?? 80}` : null);
+const colecao = montarColecao(catalogo(), figura, Tela);
+mkdirSync(join(DIST, "decoracao"), { recursive: true });
+for (const im of colecao.imagens) writeFileSync(join(DIST, "decoracao", im.arquivo), png(im.tela));
+writeFileSync(join(DIST, "decoracao", "colecao.json"), JSON.stringify(colecao.json));
+// uma folha só com todo o catálogo (para a página de aprovação mostrar as peças)
+const folhaDecor = (() => {
+    const L = 1024; let x = 2, y = 2, alt = 0; const pos = [];
+    for (const im of colecao.imagens) { if (x + im.tela.w + 2 > L) { x = 2; y += alt + 2; alt = 0; } pos.push([x, y]); x += im.tela.w + 2; alt = Math.max(alt, im.tela.h); }
+    const t = new Tela(L, y + alt + 2);
+    colecao.imagens.forEach((im, i) => t.colar(im.tela, pos[i][0], pos[i][1]));
+    return { t, pos };
+})();
+if (colecao.imagens.length) writeFileSync(join(DIST, "decoracao-folha.png"), png(folhaDecor.t));
+const wam = montarWam(m, { enderecoDaSede, colecao: "decoracao/colecao.json" });
+writeFileSync(join(DIST, "sede.wam"), JSON.stringify(wam, null, 2));
+passo(`mapeamento: ${wam.areas.length} áreas (${m.mesas.length} mesas pessoais), ${colecao.imagens.length} peças no catálogo de decoração`);
 
 /* ---------- personagens ---------- */
 const folhasDeGente = {};
@@ -97,11 +125,31 @@ writeFileSync(join(DIST, "previa-mapa.png"), png(previa));
 // a prévia crua, para o ver.mjs recortar pedaços sem pintar tudo de novo
 writeFileSync(join(DIST, "previa.bin"), Buffer.from(previa.px.buffer));
 writeFileSync(join(DIST, "previa.json"), JSON.stringify({ w: previa.w, h: previa.h }));
+// versão reduzida (um terço) para a página de aprovação
+{
+    const n = 3, o = new Tela(Math.floor(previa.w / n), Math.floor(previa.h / n));
+    for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) { const s = [0, 0, 0]; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = ((j * n + b) * previa.w + i * n + a) * 4; s[0] += previa.px[k]; s[1] += previa.px[k + 1]; s[2] += previa.px[k + 2]; } const k = (j * o.w + i) * 4; o.px[k] = Math.round(s[0] / 9); o.px[k + 1] = Math.round(s[1] / 9); o.px[k + 2] = Math.round(s[2] / 9); o.px[k + 3] = 255; }
+    writeFileSync(join(DIST, "previa-pequena.png"), png(o));
+}
+// mesas SEM decoração, recortadas do mapa limpo: a página de aprovação deixa a pessoa decorar uma
+const limpo = new Tela(W * T, H * T); limpo.px.set(quadros[0].baixo.px); limpo.colar(quadros[0].alto, 0, 0);
+const mesasDeExemplo = [];
+for (const tipo of [...new Set(m.mesas.map(me => me.tipo ?? "mesa"))]) {
+    const i = m.mesas.findIndex(me => (me.tipo ?? "mesa") === tipo), me = m.mesas[i];
+    const x = (me.x0 - 1) * T, y = Math.round((me.y0 - 1.5) * T), w = (me.x1 - me.x0 + 3) * T, h = Math.round((me.y1 - me.y0 + 3.5) * T), arquivo = `mesa-demo-${mesasDeExemplo.length}.png`;
+    writeFileSync(join(DIST, arquivo), png(limpo.pedaco(x, y, w, h)));
+    mesasDeExemplo.push({ i, arquivo, x, y, w, h });
+}
 passo("prévia escrita");
 
 writeFileSync(join(DIST, "planta.json"), JSON.stringify({
     largura: W, altura: H, ladrilho: T,
     regioes: Object.entries(R).map(([id, r]) => ({ id, nome: r.nome, x: r.x0, y: r.y0, w: r.x1 - r.x0 + 1, h: r.y1 - r.y0 + 1 })),
+    areas: m.areas.map(a => ({ tipo: a.tipo, nome: a.nome, x: a.x0, y: a.y0, w: a.x1 - a.x0 + 1, h: a.y1 - a.y0 + 1, lotacao: a.lotacao ?? null })),
+    mesas: m.mesas.map(me => ({ n: me.n, bairro: me.bairro ?? null, tipo: me.tipo ?? null, face: me.face ?? null, x: me.x0, y: me.y0, w: me.x1 - me.x0 + 1, h: me.y1 - me.y0 + 1, livres: me.livres ?? [] })),
+    entradas: Object.keys(m.entradas),
+    mesasDeExemplo,
+    decoracao: colecao.json.collection.map((c, i) => ({ id: c.id, nome: c.name, grupo: c.tags[0] ?? null, cor: c.color, arquivo: c.imagePath, w: colecao.imagens[i].tela.w, h: colecao.imagens[i].tela.h, fx: folhaDecor.pos[i][0], fy: folhaDecor.pos[i][1], chao: colecao.imagens[i].peca.decor.lugar === "chao" || !!colecao.imagens[i].peca.rasteiro })),
     moveis: m.itens.length, ladrilhos: total, animados
 }, null, 2));
 console.log(`ok: mapa ${W}×${H}, ${total} ladrilhos, ${m.itens.length} móveis → ${DIST}`);

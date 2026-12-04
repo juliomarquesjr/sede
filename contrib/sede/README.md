@@ -99,7 +99,7 @@ contrib/sede/
 ├── producao/             o roteiro de produção (Railway), as variáveis e o proxy (Caddy)
 ├── .env.exemplo          variáveis; o .env de verdade fica fora do git
 ├── mapa/
-│   ├── gerar.mjs         desenha os ladrilhos e monta o mapa (formato Tiled) e as áreas de áudio (.wam)
+│   ├── gerar.mjs         pinta o mapa e monta os ladrilhos (formato Tiled), o mapeamento (.wam) e o catálogo de decoração
 │   └── enviar.sh         gera e envia o mapa ao map-storage
 └── ponte/                o porteiro (Admin API do WorkAdventure); o build parte da raiz do repo
     ├── servidor.mjs
@@ -109,44 +109,74 @@ contrib/sede/
 
 ### O mapa
 
-Tudo é desenhado por código, sem arte de terceiros, então não há licença de arte a cuidar:
+> **Retrabalhado em 04/12/2026** (ramo `sede/mapa-realista`): planta nova de 116×78, motor de
+> desenho novo e mesas pessoais. Aprovação no artefato "Sede, o mapa novo". Ainda **não rodou dentro
+> do WorkAdventure** nem foi enviado.
 
-- **`mapa/desenho.mjs`**: a tela em memória, o codificador de PNG e uma fonte de pixel 5×7 com os
-  acentos do português, usada nos letreiros;
-- **`mapa/pecas.mjs`**: o catálogo de pisos, paredes e móveis. Cada peça tem uma máscara por
-  ladrilho: `x` bloqueia, `.` é livre (cadeira, tapete) e `a` fica por cima do personagem (copa de
-  planta, topo de estante);
-- **`mapa/personagens.mjs`**: os 24 personagens da Império, no formato do WorkAdventure (96×128): a
-  equipe (jaleco, pijama cirúrgico, terno, moletom, headset…) e 8 **heróis originais** no estilo dos
-  filmes de super-herói (capa, máscara, emblema médico), sem copiar personagem de estúdio nenhum.
-  ⚠️ O quadro é fixo em 32×32 no código do WorkAdventure, então o detalhe mora dentro dele. Saem em
-  `ponte/marca/wokas/`, e a ponte os serve como a primeira coleção da escolha de personagem (a ponte
-  declara `api/woka/list` em `/api/capabilities`; sem isso o WorkAdventure usa a própria lista);
-- **`mapa/gerar.mjs`**: a planta (62×46). Seis departamentos com 100 lugares de trabalho (Diretoria 8,
-  Tecnologia 20, Financeiro 12, CS 20, Comercial 24, Marketing 16), um **Auditório** com 84 poltronas,
-  palco, telão e púlpito, duas salas de reunião (Hipócrates e Galeno), Café, Jogos, Recepção (onde
-  todo mundo chega) e Jardim.
+Tudo é desenhado por código, sem arte de terceiros, então não há licença de arte a cuidar. O mapa é
+**pintado inteiro**, como um quadro, e só no fim é fatiado em ladrilhos de 32px. É isso que permite
+sombra de parede, luz de janela, caminho torto e piso que não repete.
 
-A Sede é **da comunidade**, não do canal: a entrada é a recepção. Cada área também tem uma camada de
-entrada com o nome dela (`…/sede#tecnologia`), para links futuros.
+- **`mapa/desenho.mjs`**: a tela em memória, o codificador de PNG e a fonte de pixel 5×7;
+- **`mapa/arte.mjs`**: o kit de pixel art. Rampa de 6 tons por material (a sombra esfria, a luz
+  esquenta), luz sempre de cima e da esquerda, contorno automático na cor da peça, sombra projetada
+  no chão, e o **emblema da Império**, tirado do ícone de verdade (`mapa/marca/emblema.png`);
+- **`mapa/pisos.mjs`**: cada piso é uma função (x, y) → cor em px do mundo (tábua, espinha de peixe,
+  carpete, mármore, ladrilho hidráulico, grama, laje, água animada…);
+- **`mapa/mundo.mjs`**: a planta em memória e a pintura. Parede horizontal ocupa duas fileiras e
+  mostra a frente com 58px; a vertical mostra só o topo. Um móvel declara o pé (onde toca o chão), a
+  máscara de bloqueio e quanto sobe: o que passa do pé vai por cima de quem anda atrás;
+- **`mapa/moveis/*.mjs`**: as peças e a mobília de cada região (`mobiliar(m, R)`): `escritorio`
+  (salão, Diretoria, alameda e as mesas), `salas` (salas do norte, auditório, recepção), `convivio`
+  (praça, café, jogos, terraço), `jardim` (tudo o que é de fora) e `decoracao` (o catálogo pessoal);
+- **`mapa/planta.mjs`**: a planta. Um prédio em U aberto para o sul: salas com janela ao norte, uma
+  alameda de 5 ladrilhos, o salão aberto com os bairros (Tecnologia, Financeiro, Comercial, CS,
+  Marketing), praça central e recepção; alas do auditório e do café com jogos; pátio com a fonte do
+  emblema, jardim com lago, fogueira e pérgola, quadra e rua;
+- **`mapa/fatiar.mjs`**: o quadro vira ladrilhos. Os repetidos viram um só, o que muda de um quadro
+  para o outro (água, fogo, neon, telas) vira ladrilho animado, e cada ladrilho ganha 1px de borda
+  repetida para não aparecer risco no zoom quebrado;
+- **`mapa/wam.mjs`**: o mapeamento (ver abaixo); **`mapa/personagens.mjs`**: os 24 personagens.
 
-O gerador também desenha `dist/previa-mapa.png`, o mapa inteiro montado com gente sentada, e
-`dist/previa-personagens.png`. São as imagens do artefato de aprovação: o que se aprova é o que sobe.
+Ferramentas: `node mapa/gerar.mjs [--rapido]` gera tudo em `dist/` (o `--rapido` pula a animação);
+`node mapa/prancha.mjs <pacote>` põe as peças lado a lado com um boneco de escala;
+`node mapa/ver.mjs <x> <y> <w> <h> [zoom]` recorta um pedaço da prévia. `SEDE_PACOTES` e `SEDE_DIST`
+deixam duas pessoas trabalharem ao mesmo tempo sem uma pisar na outra. O gerador avisa se algum
+ladrilho livre ficou sem acesso a pé.
 
-Para mudar a planta, edite `gerar.mjs` e rode `mapa/enviar.sh` de novo.
+A Sede é **da comunidade**, não do canal: a entrada é a recepção. Cada lugar tem uma chegada por link
+(`…/sede#cafe`, `#tecnologia`, `#lago`…).
 
-### O áudio: salas de reunião e auditório
+### O mapeamento: mesas pessoais, salas, palco, silêncio
 
-Fora das salas, a conversa abre por proximidade (a "roda"), e a roda não enxerga parede. Por isso o
-gerador também escreve **`dist/sede.wam`**: as áreas no formato do editor de mapa do WorkAdventure,
-o único que tem áudio por área. Ele sobe no mesmo zip e **substitui** o `.wam` do map-storage. O que
-alguém mudar pelo editor dentro da Sede se perde no próximo `enviar.sh`, então mude no gerador.
+O gerador escreve **`dist/sede.wam`**: o que cada pedaço do chão FAZ. A planta declara áreas com um
+tipo simples (`m.mesa`, `m.area`, `m.entrada`) e `wam.mjs` traduz para o WorkAdventure v1.35.2:
 
-- **Salas Hipócrates e Galeno** (`livekitRoomProperty`): quem entra fala só com quem está dentro, e
-  a roda de proximidade fecha. Quem está na porta ou colado no vidro não ouve nada.
-- **Auditório** (megafone): quem pisa no **palco** (`speakerMegaphone`, o tablado do púlpito) é
-  ouvido e visto pela **plateia** inteira (`listenerMegaphone`, das poltronas até as portas). A
-  plateia não fala, mas pode levantar a mão e usar o chat "Auditório".
+| Tipo | O que a pessoa vê |
+|---|---|
+| `mesa` | **Mesa pessoal.** Ao entrar, o jogo pergunta se ela quer a mesa. Daí em diante só ela põe e tira coisas ali dentro, com o catálogo de decoração. O atalho Ctrl+D (Cmd+D no Mac) leva até a mesa |
+| `reuniao` | áudio e vídeo só dentro, a câmera aproxima, quem está dentro pode **trancar**, e há lotação |
+| `cabine` | o mesmo, para 1 ou 2 pessoas |
+| `bolha` | roda de conversa aberta (sofás, fogueira, pérgola), sem o limite de 4 da proximidade |
+| `palco` / `plateia` | quem sobe no palco fala para a plateia inteira; a plateia levanta a mão |
+| `silencio` | zona de silêncio: a conversa por proximidade não abre |
+| `ponto` | ponto de interesse: aparece em "Explorar a sala" e pode mostrar uma dica |
+
+**O catálogo de decoração** (`moveis/decoracao.mjs`, peças com `decor`) sai em `dist/decoracao/` como
+uma coleção de entidades e sobe no mesmo zip. É o único catálogo do editor: as coleções que vêm com
+o WorkAdventure têm outro traço e ficaram de fora.
+
+⚠️ **O que é das pessoas sobrevive ao envio.** O `enviar.sh` troca tudo no map-storage, então antes
+ele busca o `.wam` que está no ar e traz de volta o dono de cada mesa e a decoração dela
+(`juntar.mjs`; o id da mesa sai da POSIÇÃO), e também as imagens que as pessoas subiram. O resto do
+`.wam` é sempre o do gerador: o que alguém mudar pelo editor fora da própria mesa se perde.
+
+⚠️ **A mesa não guarda e-mail.** O dono da mesa fica gravado no `.wam`, que qualquer um lê sem login.
+Por isso a ponte entrega ao WorkAdventure um código no lugar do e-mail (HMAC, `SEDE_SEGREDO_DE_IDENTIDADE`,
+que cai no `ADMIN_API_TOKEN` se vazio). **Trocar esse segredo solta todas as mesas.**
+
+⚠️ **Em aberto:** todas as comunidades usam o mesmo `sede.wam`, então uma mesa tomada numa aparece
+tomada na outra. A decisão (um arquivo por comunidade ou não) está com o Julio.
 
 Até `MAX_USERS_FOR_WEBRTC` pessoas (padrão 4), o áudio vai direto de navegador a navegador. Acima
 disso, vai pelo **LiveKit**. Na máquina, o LiveKit é o serviço `livekit` do compose:

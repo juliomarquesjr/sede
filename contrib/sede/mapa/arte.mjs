@@ -280,7 +280,8 @@ export function sombraDe(t, base, { desvio = .3, queda = .14, teto = 30, forca =
     const o = new Tela(t.w + 24, t.h + 12), m = new Uint8Array(o.w * o.h);
     for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
         if (t.px[(y * t.w + x) * 4 + 3] < 120) continue;
-        const alt = Math.min(teto, Math.max(0, base - y)), sx = Math.round(x + alt * desvio), sy = Math.round(Math.min(base, y) + alt * queda + (y > base ? y - base : 0));
+        // um ponto a `alt` px do chão faz sombra NO CHÃO: na linha do pé, um pouco à direita e abaixo
+        const alt = Math.min(teto, Math.max(0, base - y)), sx = Math.round(x + alt * desvio), sy = Math.round(y > base ? y : base - 2 + alt * queda);
         if (sx >= 0 && sy >= 0 && sx < o.w && sy < o.h) m[sy * o.w + sx] = 1;
         if (sx + 1 < o.w && sy >= 0 && sy < o.h) m[sy * o.w + sx + 1] = 1;
     }

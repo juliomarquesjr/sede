@@ -46,21 +46,30 @@ const ESTILOS = {
         for (let i = 0; i < w; i++) if ((X + i) % 24 === 0) t.ret(X + i, Y + h - 8, 1, 8, p[1]);
     } },
     // divisória de vidro do chão ao teto: vê-se o piso do outro lado
-    vidro: { topo: "#5E646B", fino: true, face: (t, X, Y, w, h) => {
-        const a = rampa("#3A3D42");
-        vidro(t, X, Y, w, h, { a: 70 });
-        for (let i = 0; i < w; i++) if ((X + i) % 32 === 0 || (X + i) % 32 === 31) t.ret(X + i, Y, 1, h, a[3]);
-        t.ret(X, Y, w, 3, a[2]); t.ret(X, Y + 3, w, 1, a[4]);
-        t.ret(X, Y + h - 5, w, 5, a[2]); t.ret(X, Y + h - 5, w, 1, a[4]);
+    vidro: { topo: "#4A4F56", fino: true, face: (t, X, Y, w, h) => {
+        const a = rampa("#33363B");
+        // o vidro: um véu azulado mais denso em cima (reflete o teto) e claro embaixo
+        for (let j = 0; j < h; j++) t.ret(X, Y + j, w, 1, [176, 222, 236, j < 14 ? 120 : j < 30 ? 86 : 62]);
+        for (let i = 0; i < w; i++) {
+            const lx = (X + i) % 64;
+            // reflexos em diagonal, um par por folha de 64px
+            for (let j = 0; j < h; j++) { const d = lx - Math.round((h - j) * .55); if (d === 8 || d === 9) t.ponto(X + i, Y + j, [255, 255, 255, 120]); else if (d === 13) t.ponto(X + i, Y + j, [255, 255, 255, 70]); else if (d === 34 || d === 35 || d === 36) t.ponto(X + i, Y + j, [255, 255, 255, 46]); }
+            if (lx === 0 || lx === 63) { t.ret(X + i, Y, 1, h, a[2]); }
+            if (lx === 1) t.ret(X + i, Y, 1, h, a[4]);
+        }
+        t.ret(X, Y, w, 4, a[2]); t.ret(X, Y + 4, w, 1, a[4]);
+        t.ret(X, Y + h - 7, w, 7, a[2]); t.ret(X, Y + h - 7, w, 1, a[4]); t.ret(X, Y + h - 1, w, 1, a[0]);
         // faixa jateada à altura dos olhos, com o dourado da marca
-        t.ret(X, Y + 22, w, 6, [255, 255, 255, 70]); t.ret(X, Y + 21, w, 1, [216, 174, 78, 150]); t.ret(X, Y + 28, w, 1, [216, 174, 78, 150]);
+        t.ret(X, Y + 24, w, 7, [255, 255, 255, 84]); t.ret(X, Y + 23, w, 1, [216, 174, 78, 190]); t.ret(X, Y + 31, w, 1, [216, 174, 78, 190]);
     } }
 };
 function faceReboco(t, X, Y, w, h, cor, rodape, lambri) {
     const r = rampa(cor), m = rampa(rodape);
     for (let yy = 0; yy < h; yy++) for (let i = 0; i < w; i++) {
         let k = yy < 3 ? 1 : yy < 6 ? 2 : yy < h * .45 ? 4 : 3;
-        if (yy >= 6 && nuvem(X + i, Y + yy, 34, 211) > .66) k = Math.max(2, k - 1);
+        // a passagem da parte clara para a de baixo é pontilhada; e a parede tem um grão leve
+        if (lambri && yy >= 6 && Math.abs(yy - h * .45) < 2 && ((X + i + yy) & 1)) k = 4;
+        if (yy >= 6 && h2(X + i, Y + yy, 211) < .025) k = Math.max(2, k - 1);
         if (lambri && yy > h - 26) k = 3;
         t.ponto(X + i, Y + yy, r[k]);
     }
@@ -132,6 +141,8 @@ export class Mundo {
         this.areas = [];              // áreas de mapeamento (viram o .wam)
         this.entradas = {};
         this.rotulos = [];            // nomes das regiões (para a prévia e a planta)
+        this.molhado = new Set();     // ladrilhos bloqueados por água pintada
+        this.divisas = new Set();     // ladrilhos sob parede vertical: o piso vem meio de cada lado
         this.mesas = [];              // mesas pessoais: cada uma vira uma área que a pessoa toma para si
         this.exemplos = [];           // decoração de EXEMPLO: só aparece na prévia, não vai para o mapa
         this.gente = [];              // gente de EXEMPLO na prévia
@@ -151,6 +162,15 @@ export class Mundo {
      */
     pintar(nome, caixa, dentro, { borda = 0, corBorda = "#8C7E64", bloqueia = false, agua: ehAgua = false, fundura } = {}) {
         this.pinturas.push({ nome, caixa, dentro, borda, corBorda: hex(corBorda), bloqueia, ehAgua, fundura });
+        // o bloqueio vale já (o aviso de "ladrilho sem acesso" tem de enxergar o lago). Piso seco
+        // pintado depois POR CIMA de água libera o ladrilho: é assim que se faz um píer.
+        const [x0, y0, x1, y1] = caixa.map(v => Math.floor(v / T));
+        for (let cy = Math.max(0, y0); cy <= Math.min(this.H - 1, y1); cy++) for (let cx = Math.max(0, x0); cx <= Math.min(this.W - 1, x1); cx++) {
+            if (!dentro(cx * T + 16, cy * T + 16)) continue;
+            const i = cy * this.W + cx;
+            if (bloqueia) { this.bloq[i] = 1; this.molhado.add(i); }
+            else if (this.molhado.has(i)) { this.bloq[i] = 0; this.molhado.delete(i); }
+        }
     }
     /** Caminho torto: uma linha de pontos (em ladrilhos) com largura em px. */
     caminho(pontos, largura, nome, o = {}) {
@@ -193,7 +213,7 @@ export class Mundo {
         for (let y = y0; y <= y1; y++) {
             if (!this.dentroDoMapa(x, y)) continue;
             if (!this.piso[y][x]) this.piso[y][x] = this.piso[y][x - 1] ?? this.piso[y][x + 1] ?? "concreto";
-            if (!livre.has(y)) this.bloq[y * this.W + x] = 1;
+            if (!livre.has(y)) { this.bloq[y * this.W + x] = 1; this.divisas.add(y * this.W + x); }
         }
         this.paredes.push({ tipo: "v", x, y0, y1, estilo, vaos, externa, pontaLivre: ponta });
     }
@@ -276,8 +296,10 @@ export class Mundo {
             const nome = this.piso[cy][cx];
             if (!nome) continue;
             const f = pisoDe(nome).cor, bx = cx * T, by = cy * T;
+            // sob parede vertical, o piso de cada lado vai até o meio (a faixa da parede cobre a emenda)
+            const div = this.divisas.has(cy * W + cx), fE = div && this.piso[cy][cx - 1] ? pisoDe(this.piso[cy][cx - 1]).cor : f, fD = div && this.piso[cy][cx + 1] ? pisoDe(this.piso[cy][cx + 1]).cor : f;
             for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
-                const c = f(bx + i, by + j), k = ((by + j) * t.w + bx + i) * 4;
+                const c = (div ? (i < 16 ? fE : fD) : f)(bx + i, by + j), k = ((by + j) * t.w + bx + i) * 4;
                 t.px[k] = c[0]; t.px[k + 1] = c[1]; t.px[k + 2] = c[2]; t.px[k + 3] = 255;
             }
         }
@@ -293,7 +315,6 @@ export class Mundo {
                 if (p.borda && (!dentro(x - 1, y) || !dentro(x + 1, y) || !dentro(x, y - 1) || !dentro(x, y + 1) || (p.borda > 1 && (!dentro(x - 2, y) || !dentro(x + 2, y) || !dentro(x, y - 2) || !dentro(x, y + 2))))) c = p.corBorda;
                 t.px[k] = c[0]; t.px[k + 1] = c[1]; t.px[k + 2] = c[2]; t.px[k + 3] = 255;
             }
-            if (p.bloqueia) for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) if (p.dentro(cx * T + 16, cy * T + 16)) this.bloq[cy * W + cx] = 1;
         }
         this._pisoPronto = new Tela(t.w, t.h); this._pisoPronto.px.set(t.px);
     }
@@ -346,7 +367,7 @@ export class Mundo {
         const est = ESTILOS[p.estilo], { W } = this, tmp = this._tmp ??= new Tela(baixo.w, baixo.h);
         // pinta numa tela à parte só a faixa desta parede, e depois reparte entre baixo e alto
         let cx0, cy0, cx1, cy1;
-        if (p.tipo === "h") { cx0 = p.x0 * T; cx1 = (p.x1 + 1) * T; cy0 = p.y * T - 8; cy1 = (p.y + 2) * T; }
+        if (p.tipo === "h") { cx0 = p.x0 * T; cx1 = (p.x1 + 1) * T; cy0 = p.y * T - 30; cy1 = (p.y + 2) * T; }
         else { cx0 = p.x * T; cx1 = (p.x + 1) * T; cy0 = p.y0 * T - 2; cy1 = (p.y1 + 1) * T + 8; }
         for (let y = Math.max(0, cy0); y < Math.min(tmp.h, cy1); y++) tmp.px.fill(0, (y * tmp.w + cx0) * 4, (y * tmp.w + cx1) * 4);
         if (p.tipo === "h") {
@@ -362,12 +383,12 @@ export class Mundo {
                 est.face(tmp, X, fy, w, ALT_PAREDE, p.opcoes);
                 topoDaParede(tmp, X, ty, w, d, est.topo);
             }
+            for (const pt of portas) this._porta(tmp, pt, p, fy, ty, d, est);
             for (const e of p.enfeites) {
                 const f = ENFEITES[e.peca];
                 if (!f) throw new Error(`enfeite de parede desconhecido: ${e.peca}`);
                 f(tmp, Math.round(e.x * T), fy, e);
             }
-            for (const pt of portas) this._porta(tmp, pt, p, fy, ty, d, est);
         } else {
             const larg = p.externa ? 16 : est.fino ? 6 : TOPO, X = p.x * T + ((T - larg) >> 1), r = rampa(est.topo);
             const livre = y => p.vaos.some(([a, b]) => y >= a && y <= b);

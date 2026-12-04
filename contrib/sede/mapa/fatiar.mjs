@@ -29,6 +29,8 @@ export function fatiar(quadros, W, H, duracao = 220) {
     const estatico = b => { const m = marca(b); if (!porMarca.has(m)) porMarca.set(m, novo(b)); return porMarca.get(m); };
     // id 0: o ladrilho de colisão (transparente)
     const COLISAO = novo(Buffer.alloc(T * T * 4));
+    // id 1: marca invisível (para a camada de chegada)
+    const MARCA = novo(Buffer.alloc(T * T * 4));
     const camadas = { baixo: new Array(W * H).fill(0), alto: new Array(W * H).fill(0) };
     // 1º os animados, para caberem todos na primeira folha (a animação não atravessa folhas)
     const pendentes = [];
@@ -68,5 +70,5 @@ export function fatiar(quadros, W, H, duracao = 220) {
         }
         folhas.push({ tela, desc: { firstgid: f * POR_FOLHA + 1, name: `sede-${f + 1}`, image: `sede-tiles-${f + 1}.png`, imagewidth: tela.w, imageheight: tela.h, columns: COLUNAS, tilecount: n, tilewidth: T, tileheight: T, margin: 1, spacing: 2, ...(tiles.length ? { tiles } : {}) } });
     }
-    return { camadas, folhas, gidDaColisao: COLISAO + 1, total: ladrilhos.length, animados };
+    return { camadas, folhas, gidDaColisao: COLISAO + 1, gidDaMarca: MARCA + 1, total: ladrilhos.length, animados };
 }

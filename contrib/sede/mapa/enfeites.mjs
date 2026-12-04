@@ -44,3 +44,22 @@ enfeite("brasao", (t, X, Y, o) => {
     emblema(t, X, Y + 9, lado, P.ouro);
     if (o.texto) { escrever(t, X + lado + 10, Y + 16, o.texto, hex(P.ouroClaro), 2); if (o.sub) escrever(t, X + lado + 11, Y + 36, o.sub, hex(P.ouroVelho), 1); }
 });
+
+/* placa da fachada, ao lado da porta da rua: o emblema em relevo sobre pedra escura */
+enfeite("placa-fachada", (t, X, Y, o) => {
+    const w = o.w ?? 56, c = rampa("#2A2522"), ouro = rampa(P.ouro), lado = 22;
+    t.ret(X, Y + 7, w, 42, c[1]); t.ret(X + 1, Y + 8, w - 2, 40, c[3]); t.ret(X + 1, Y + 8, w - 2, 1, c[5]); t.ret(X + 1, Y + 47, w - 2, 1, c[0]);
+    t.ret(X + 3, Y + 10, w - 6, 1, ouro[2]); t.ret(X + 3, Y + 45, w - 6, 1, ouro[2]); t.ret(X + 3, Y + 10, 1, 36, ouro[2]); t.ret(X + w - 4, Y + 10, 1, 36, ouro[2]);
+    emblema(t, X + ((w - lado) >> 1), Y + 13, lado, P.ouro);
+    if (o.texto) escrever(t, X + ((w - larguraDoTexto(o.texto)) >> 1), Y + 13 + 28, o.texto, hex(P.ouroClaro));
+});
+/* marquise da porta da rua: laje escura com filete dourado e o nome da casa (fica por cima de quem entra) */
+enfeite("marquise", (t, X, Y, o) => {
+    const w = o.w ?? 200, c = rampa("#25211E"), ouro = rampa(P.ouro);
+    t.ret(X, Y - 20, w, 24, c[2]); t.ret(X, Y - 20, w, 2, c[5]); t.ret(X, Y - 18, w, 1, c[4]); t.ret(X, Y + 1, w, 3, c[0]);
+    t.ret(X, Y - 5, w, 2, ouro[3]); t.ret(X, Y - 5, w, 1, ouro[5]);
+    const txt = o.texto ?? "IMPÉRIO MÉDICO";
+    escrever(t, X + ((w - larguraDoTexto(txt)) >> 1), Y - 15, txt, hex(P.ouroClaro));
+    // luzes embutidas embaixo
+    for (let i = 14; i < w - 8; i += 24) { t.ret(X + i, Y + 2, 4, 1, [255, 240, 190, 255]); }
+});

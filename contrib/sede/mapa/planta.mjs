@@ -15,7 +15,7 @@
 // Coordenadas em ladrilhos de 32px. O mapa tem 116 × 78.
 
 import { Mundo } from "./mundo.mjs";
-import { T, nuvem, ruido, limita } from "./arte.mjs";
+import { T, nuvem, ruido, limita, h2 } from "./arte.mjs";
 import "./enfeites.mjs";
 import "./moveis/comuns.mjs";
 
@@ -99,7 +99,7 @@ export function construir() {
     m.caminho([[69, 58], [70, 63], [72, 68]], 46, "laje");
     m.caminho([[31, 58], [31, 64], [30, 69]], 46, "laje");
     // a quadra poliesportiva
-    m.chao(99, 7, 112, 32, "quadra-fora");
+    m.chao(100, 7, 112, 32, "quadra-fora");
     m.chao(100, 8, 111, 31, "quadra");
     // cascalho da fogueira e do jardim de pedras
     m.pintar("cascalho", [24 * T, 66 * T, 37 * T, 75 * T], (x, y) => ((x - 30.5 * T) / (4.6 * T)) ** 2 + ((y - 71.5 * T) / (3.1 * T)) ** 2 < 1 + (nuvem(x, y, 20, 311) - .5) * .12, { borda: 2, corBorda: "#9A917E" });
@@ -110,6 +110,13 @@ export function construir() {
     // canteiros de terra rente à fachada
     for (const [a, b] of [[27, 45], [55, 62]]) m.pintar("terra", [a * T, 49 * T - 4, (b + 1) * T, 50 * T + 6], (x, y) => y > 49 * T - 2 && y < 50 * T + 2 + (ruido(x, y, 14, 331) - .5) * 5 && x > a * T + 3 && x < (b + 1) * T - 3, { borda: 1, corBorda: "#4A3324" });
 
+    // sob o vidro das salas do norte vê-se o piso de cada sala; a soleira da porta da rua é de mármore
+    for (let x = 4; x <= 95; x++) m.piso[16][x] = m.piso[17][x] = m.piso[15][x];
+    m.chao(48, 45, 52, 46, "marmore");
+    // as outras soleiras levam o piso do lugar para onde a porta dá
+    m.chao(84, 45, 87, 46, "ladrilho"); m.chao(20, 45, 23, 46, "carpete-auditorio");
+    m.chao(96, 57, 96, 59, "nogueira"); m.chao(84, 62, 86, 63, "nogueira"); m.chao(75, 50, 75, 52, "deck"); m.chao(25, 58, 25, 60, "pavimento");
+
     /* ==================== 2. AS PAREDES ==================== */
     const JAN = xs => xs.map(x => ({ x, peca: "janela" }));
     const luzDeJanela = xs => xs.forEach(x => m.luz({ tipo: "janela", x: x * T, y: 5 * T, w: 56, comp: 96, travessa: true, forca: .17 }));
@@ -118,7 +125,8 @@ export function construir() {
     m.paredeH(3, 96, 3, { externa: true, enfeites: JAN(janelasNorte) });
     luzDeJanela(janelasNorte);
     m.paredeH(3, 96, 45, { externa: true, estilo: "tijolo", portas: [{ x0: 48, x1: 52, tipo: "entrada" }, { x0: 20, x1: 23, tipo: "vao" }, { x0: 84, x1: 87, tipo: "vao" }],
-        enfeites: [...[27.6, 31.6, 35.6, 39.6, 43.1, 55.1, 59.6, 63.6, 67.6, 71.6].map(x => ({ x, peca: "vitrine", w: 88 }))] });
+        enfeites: [...[27.6, 31.6, 35.6, 39.6, 43.1, 55.1, 59.6, 63.6, 67.6, 71.6].map(x => ({ x, peca: "vitrine", w: 88 })),
+            { x: 46.15, peca: "placa-fachada", w: 54 }, { x: 53.15, peca: "placa-fachada", w: 54 }, { x: 47.4, peca: "marquise", w: 198 }] });
     m.paredeV(3, 3, 65, { externa: true });
     m.paredeV(96, 3, 63, { externa: true, vaos: [[57, 59]] });
     // --- divisórias das salas do norte (param no vidro da alameda) ---
@@ -141,6 +149,37 @@ export function construir() {
 
     /* ==================== 4. MÓVEIS, MESAS E ÁREAS (cada pacote cuida das suas regiões) ==================== */
     for (const p of PACOTES) p.mobiliar?.(m, R);
+
+    // o nome do bairro de cada mesa, por extenso (vira o nome da área: "Mesa 12 · Tecnologia")
+    const BAIRRO = { tecnologia: "Tecnologia", financeiro: "Financeiro", comercial: "Comercial", cs: "CS", marketing: "Marketing", diretoria: "Diretoria" };
+    for (const me of m.mesas) me.bairro = BAIRRO[me.bairro] ?? me.bairro;
+
+    // um ladrilho de grama cercado por arbusto, cerca ou água não serve para nada: bloqueia (bolsões
+    // de até 4 ladrilhos). Bolsão maior é erro de planta, e o gerador avisa.
+    {
+        const presos = m.ilhados(50, 44), chave = ([x, y]) => y * W + x, resto = new Set(presos.map(chave));
+        for (const p of presos) {
+            if (!resto.has(chave(p))) continue;
+            const grupo = [p], fila = [p]; resto.delete(chave(p));
+            while (fila.length) { const [x, y] = fila.pop(); for (const v of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (resto.has(chave(v))) { resto.delete(chave(v)); grupo.push(v); fila.push(v); } }
+            if (grupo.length <= 4) for (const [x, y] of grupo) m.bloquear(x, y);
+        }
+    }
+
+    /* ==================== 5. MESAS JÁ DECORADAS, DE EXEMPLO (só na prévia) ==================== */
+    // Mesa sem dono fica limpa, de monitor apagado. Para a prévia mostrar a Sede com vida, umas 4 em
+    // cada 10 mesas ganham decoração do catálogo nos pontos livres que cada mesa declara.
+    const sugestoes = PACOTES.find(p => p.SUGESTOES)?.SUGESTOES;
+    if (sugestoes) for (const me of m.mesas) {
+        if (h2(me.x0, me.y0, 900) > .42) continue;
+        for (const [px, py, onde] of me.livres ?? []) {
+            if (h2(px, py, 901) > .72) continue;
+            // no chão, só o que alguém poria de verdade ao pé da mesa (o catálogo tem bem mais)
+            if (onde === "chao" && h2(px, py, 903) > .55) continue;
+            const lista = onde === "chao" ? sugestoes.chao.filter(n => /planta|puff|mochila|bolsa|cesto|gato|cachorro|violao|pilates|caixa|mesinha|banqueta|amplificador|skate|guarda-chuva|aquecedor|ventilador/.test(n)) : sugestoes.tampo;
+            if (lista?.length) m.exemplo(lista[Math.floor(h2(px, py, 902) * lista.length)], px / T, py / T);
+        }
+    }
 
     return m;
 }

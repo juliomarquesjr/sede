@@ -54,7 +54,7 @@ function espinha(base, s = 0) {
         const sorte = h2(bi, bj, s);
         let k = 3 + (sorte < .28 ? 1 : sorte > .72 ? -1 : 0);
         if (h2(x >> 1, y >> 1, s + 3) < .1) k -= 1;
-        if (borda) k = 0;
+        if (borda) k = 1;
         return r[limita(k, 0, 5)];
     };
 }
@@ -105,9 +105,9 @@ def("marmore", (() => {
         if (lx === 0 || ly === 0) return r[1];
         let k = 3 + (h2(i, j, 51) < .35 ? 1 : 0);
         // veios: poucos, finos e diferentes em cada placa
-        const v = ruido(x * (1 + (h2(i, j, 53) - .5) * .5) + i * 137, y + j * 191, 58, 52);
-        if (Math.abs(v - .5) < .012) return r[1];
-        if (Math.abs(v - .5) < .03) k -= 1;
+        const v = ruido(x * (1 + (h2(i, j, 53) - .5) * .5) + i * 137, y + j * 191, 44, 52) + (h2(x, y, 54) - .5) * .004;
+        if (Math.abs(v - .5) < .0045) return r[1];
+        if (Math.abs(v - .5) < .011) k -= 1;
         if (lx === 1 || ly === 1) k = Math.min(5, k + 1);
         return r[limita(k, 0, 5)];
     };
@@ -115,7 +115,7 @@ def("marmore", (() => {
 
 /* ---------- ladrilho hidráulico (o café): desenho brasileiro de 32px ---------- */
 def("ladrilho", (() => {
-    const a = rampa("#EFE6D2", .5), b = rampa("#3B7775", .5), c = rampa("#CFA650", .5), L = 32;
+    const a = rampa("#EDE5D3", .4), b = rampa("#8DB3AE", .35), c = rampa("#DCC68E", .35), L = 32;
     return (x, y) => {
         const lx = ((x % L) + L) % L, ly = ((y % L) + L) % L, i = Math.floor(x / L), j = Math.floor(y / L);
         const cx = Math.abs(lx - 15.5), cy = Math.abs(ly - 15.5), d = cx + cy, q = Math.max(cx, cy);
@@ -215,8 +215,8 @@ def("areia", (() => {
     return (x, y) => { let k = 3 + (nuvem(x, y, 50, 141) > .6 ? 1 : 0); if (h2(x, y, 142) < .08) k -= 1; if (((y + Math.round(Math.sin(x / 9) * 2)) % 7) === 0 && ruido(x, y, 30, 143) > .5) k -= 1; return r[limita(k, 0, 5)]; };
 })());
 def("terra", (() => {
-    const r = rampa("#6B4A35");
-    return (x, y) => { const p = h2(x, y, 151); let k = 3 + (nuvem(x, y, 24, 152) > .55 ? 1 : -1); if (p < .1) k -= 1; if (p > .95) k += 2; return r[limita(k, 0, 5)]; };
+    const r = rampa("#5F4331", .55);
+    return (x, y) => { const p = h2(x, y, 151); let k = 3 + (nuvem(x, y, 40, 152) > .6 ? 1 : 0); if (p < .1) k -= 1; if (p > .95) k += 2; return r[limita(k, 0, 5)]; };
 })());
 /* quadra: piso acrílico, com a "casca de laranja" da tinta */
 function quadra(base, s) { const r = rampa(base); return (x, y) => { const p = h2(x, y, s); return r[p < .1 ? 2 : p > .93 ? 4 : 3]; }; }
@@ -235,16 +235,19 @@ def("calcada", (() => {
 /* ---------- água (quadro a quadro: é animada) ---------- */
 /** A água recebe também o quadro (0 a 3) e a "fundura" (0 na margem, 1 no meio). */
 export function agua(x, y, quadro = 0, fundo = 1) {
-    const r = rampa(P.agua), f = rampa(P.aguaFunda);
-    const rm = fundo > .55 ? f : r;
-    let k = fundo > .8 ? 2 : fundo > .55 ? 3 : fundo > .25 ? 3 : 4;
+    const r = rampa(P.agua, .7), f = rampa(P.aguaFunda, .7);
+    // a água escurece para o meio em 6 degraus, e a passagem de um para o outro é pontilhada
+    // (sem isso o lago vira "curva de nível")
+    const v = limita(fundo, 0, 1) * 5.999, deg = Math.floor(v), frac = v - deg;
+    const passo = Math.min(5, deg + (frac > .62 && h2(x, y, 193) < (frac - .62) / .38 ? 1 : 0));
+    const [rm, kBase] = [[r, 5], [r, 4], [r, 3], [f, 4], [f, 3], [f, 2]][passo];
+    let k = kBase;
     // ondinhas: tracinhos horizontais que andam a cada quadro
     const fase = quadro * 5, yy = y + Math.round(Math.sin((x + fase) / 11) * 1.5);
     const linha = h2(Math.floor((x + fase + (yy >> 2) * 7) / 9), yy >> 2, 191);
-    if ((yy & 3) === 0 && linha < .3) k += 1;
-    if ((yy & 3) === 0 && linha < .07) k += 1;
-    // brilho de sol
-    if (h2((x + fase * 2) >> 1, y >> 1, 192 + (quadro & 1)) < .006) return [255, 255, 255, 255];
+    if ((yy & 3) === 0 && linha < .26) k += 1;
+    // brilho de sol, raro, que pisca de um quadro para o outro
+    if (h2(x >> 1, y >> 1, 192) < .0022 && h2(x >> 1, y >> 1, 194 + quadro) < .6) return [255, 255, 255, 255];
     return rm[limita(k, 0, 5)];
 }
 def("agua", (x, y) => agua(x, y, 0, 1), { bloqueia: true });
