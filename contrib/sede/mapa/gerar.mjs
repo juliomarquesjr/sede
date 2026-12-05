@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // O MAPA DA SEDE — gera tudo a partir da planta (planta.mjs), para o que se aprova ser o que sobe:
-//   dist/sede.tmj, dist/sede-tiles-N.png   o mapa (formato Tiled) e as folhas de ladrilhos
+//   dist/sede.<digital>.tmj, dist/sede-tiles-N.<digital>.png   o mapa (formato Tiled) e as folhas de ladrilhos
 //   dist/sede.wam                          as áreas mapeadas (mesas pessoais, reunião, palco, silêncio…)
 //   dist/decoracao/…                       o catálogo de decoração que a pessoa usa na própria mesa
 //   dist/wokas/*.png, dist/wokas.json      os personagens próprios
@@ -10,6 +10,7 @@
 // Uso:  node contrib/sede/mapa/gerar.mjs [--rapido]     (--rapido: sem animação, para conferir desenho)
 
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Tela, png } from "./desenho.mjs";
@@ -50,7 +51,15 @@ mkdirSync(join(DIST, "wokas"), { recursive: true });
 
 /* ---------- ladrilhos e mapa ---------- */
 const { camadas, folhas, gidDaColisao, gidDaMarca, total, animados } = fatiar(quadros, W, H);
-folhas.forEach((f, i) => writeFileSync(join(DIST, `sede-tiles-${i + 1}.png`), png(f.tela)));
+// ⚠️ O NOME DOS ARQUIVOS LEVA A DIGITAL DO CONTEÚDO. O map-storage serve o .tmj e as folhas sem prazo
+// de validade, e aí o navegador (e o app desktop, que guarda cache por conta) decide sozinho por
+// quanto tempo reaproveita a cópia: quem tinha aberto a Sede pouco antes de um envio continuava
+// vendo o MAPA ANTIGO por horas. O sede.wam é o único com prazo curto (5 s) e é ele que aponta o
+// .tmj; com nome novo a cada versão, ninguém fica com arquivo velho.
+// Efeito colateral conhecido: o map-storage cria um `sede.<digital>.wam` vazio para todo .tmj que
+// chega sem .wam de mesmo nome. Ninguém entra por ele (a sala usa o sede.wam) e o envio seguinte o apaga.
+const digital = bytes => createHash("sha1").update(bytes).digest("hex").slice(0, 10);
+folhas.forEach((f, i) => { const bytes = png(f.tela); f.desc.image = `sede-tiles-${i + 1}.${digital(bytes)}.png`; writeFileSync(join(DIST, f.desc.image), bytes); });
 passo(`fatiado: ${total} ladrilhos (${animados} de animação) em ${folhas.length} folha(s)`);
 
 const camadaTmj = (id, name, data, props) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data, ...(props ? { properties: props } : {}) });
@@ -75,7 +84,8 @@ const mapa = {
     ],
     tilesets: folhas.map(f => f.desc)
 };
-writeFileSync(join(DIST, "sede.tmj"), JSON.stringify(mapa));
+const textoDoMapa = JSON.stringify(mapa), arquivoDoMapa = `sede.${digital(textoDoMapa)}.tmj`;
+writeFileSync(join(DIST, arquivoDoMapa), textoDoMapa);
 
 /* ---------- o mapeamento (.wam) e o catálogo de decoração ---------- */
 // As coleções ficam no endereço da própria Sede (o enviar.sh passa o .env).
@@ -95,7 +105,7 @@ const folhaDecor = (() => {
     return { t, pos };
 })();
 if (colecao.imagens.length) writeFileSync(join(DIST, "decoracao-folha.png"), png(folhaDecor.t));
-const wam = montarWam(m, { enderecoDaSede, colecao: "decoracao/colecao.json" });
+const wam = montarWam(m, { enderecoDaSede, colecao: "decoracao/colecao.json", mapa: arquivoDoMapa });
 writeFileSync(join(DIST, "sede.wam"), JSON.stringify(wam, null, 2));
 passo(`mapeamento: ${wam.areas.length} áreas (${m.mesas.length} mesas pessoais), ${colecao.imagens.length} peças no catálogo de decoração`);
 

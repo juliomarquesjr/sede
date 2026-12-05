@@ -47,7 +47,7 @@ fi
 
 # 2. o pacote
 rm -f dist/sede.zip
-(cd dist && zip -q -r sede.zip sede.tmj sede.wam sede-tiles-*.png decoracao)
+(cd dist && zip -q -r sede.zip sede.*.tmj sede.wam sede-tiles-*.png decoracao)
 [[ -d "$TMP/no-ar/assets" ]] && (cd "$TMP/no-ar" && zip -q -r "$OLDPWD/dist/sede.zip" assets)
 
 # 3. o envio

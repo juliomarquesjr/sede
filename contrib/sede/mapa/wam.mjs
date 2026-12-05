@@ -29,7 +29,7 @@ const slug = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().repla
 const retPx = a => ({ x: a.x0 * T, y: a.y0 * T, width: (a.x1 - a.x0 + 1) * T, height: (a.y1 - a.y0 + 1) * T });
 const SALA = { startWithAudioMuted: false, startWithVideoMuted: false, disableChat: false, raiseHandEnabled: true };
 
-export function montarWam(m, { enderecoDaSede, colecao } = {}) {
+export function montarWam(m, { enderecoDaSede, colecao, mapa = "sede.tmj" } = {}) {
     const areas = [], usados = new Set();
     const nova = (chave, nome, ret, props) => {
         const id = idFixo(`area:${chave}`);
@@ -96,7 +96,7 @@ export function montarWam(m, { enderecoDaSede, colecao } = {}) {
     }
     return {
         version: "2.1.0",
-        mapUrl: "./sede.tmj",
+        mapUrl: `./${mapa}`,
         entities: {},
         areas,
         entityCollections: enderecoDaSede && colecao ? [{ url: `${enderecoDaSede}/map-storage/${colecao}`, type: "file" }] : [],
